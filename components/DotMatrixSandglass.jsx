@@ -201,9 +201,10 @@ export default function DotMatrixSandglass({
     const ctx = canvas.getContext('2d');
     if (!ctx) return;
 
-    const dpr = Math.min(window.devicePixelRatio || 1, 2.5);
-    canvas.width = LOGICAL_W * dpr;
-    canvas.height = LOGICAL_H * dpr;
+    // Render at slightly elevated pixel density so scaling up in Zen Mode stays razor-sharp
+    const dpr = Math.min((window.devicePixelRatio || 1) * 1.4, 3.5);
+    canvas.width = Math.round(LOGICAL_W * dpr);
+    canvas.height = Math.round(LOGICAL_H * dpr);
 
     const sim = simRef.current;
     if (!sim.initialized) {

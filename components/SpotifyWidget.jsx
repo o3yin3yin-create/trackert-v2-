@@ -322,16 +322,9 @@ export default function SpotifyWidget({
     return null;
   }
 
-  // If in 'auto' smart mode:
-  // - Show if connected and actively playing.
-  // - If paused/idle, keep visible for a 30-minute grace period from last touch/play!
-  if (variant !== 'compact' && mode === 'auto') {
-    if (!data.isConnected || !data.title) {
-      return null;
-    }
-    if (!data.isPlaying && !isWithinGrace) {
-      return null;
-    }
+  // Never render Spotify anywhere unless connected and a song is actively playing
+  if (!data.isConnected || !data.isPlaying || !data.title) {
+    return null;
   }
 
   // COMPACT HALF-WIDTH VARIANT (Single Column / Matches Habit Card Size)

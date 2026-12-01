@@ -1570,6 +1570,10 @@ function AppContent({ isPreview = false }) {
   const [isPomodoroOpen, setIsPomodoroOpen] = useState(false);
   const [isEditingPomodoro, setIsEditingPomodoro] = useState(false);
   const [isEditingPomodoroTask, setIsEditingPomodoroTask] = useState(false);
+  const [isPomodoroZen, setIsPomodoroZen] = useState(false);
+  const isPomodoroZenRef = useRef(false);
+  const pomodoroZenWokeAtRef = useRef(0);
+  const pomodoroZenTimerRef = useRef(null);
   const [pomodoroFlipSignal, setPomodoroFlipSignal] = useState(0);
   const pomodoroAutoStartRef = useRef(false);
   const [editMinutes, setEditMinutes] = useState(25);
@@ -4661,6 +4665,72 @@ function AppContent({ isPreview = false }) {
       window.removeEventListener('focus', tick);
     };
   }, [isTimerRunning, activePomodoroTask, t]);
+
+  // --- Pomodoro Zen Mode (Auto-hide UI & enlarge sandglass after 4s idle while running) ---
+  useEffect(() => {
+    if (pomodoroZenTimerRef.current) {
+      clearTimeout(pomodoroZenTimerRef.current);
+      pomodoroZenTimerRef.current = null;
+    }
+
+    if (!isPomodoroOpen || !isTimerRunning || isEditingPomodoro || isEditingPomodoroTask) {
+      isPomodoroZenRef.current = false;
+      setIsPomodoroZen(false);
+      return;
+    }
+
+    let lastMouseX = null;
+    let lastMouseY = null;
+
+    const armZenTimer = () => {
+      if (pomodoroZenTimerRef.current) clearTimeout(pomodoroZenTimerRef.current);
+      pomodoroZenTimerRef.current = setTimeout(() => {
+        isPomodoroZenRef.current = true;
+        setIsPomodoroZen(true);
+      }, 4000);
+    };
+
+    const wakeFromZen = () => {
+      if (isPomodoroZenRef.current) {
+        pomodoroZenWokeAtRef.current = Date.now();
+        isPomodoroZenRef.current = false;
+        setIsPomodoroZen(false);
+      }
+      armZenTimer();
+    };
+
+    const onMouseMove = (e) => {
+      if (lastMouseX === null || lastMouseY === null) {
+        lastMouseX = e.clientX;
+        lastMouseY = e.clientY;
+        return;
+      }
+      if (Math.hypot(e.clientX - lastMouseX, e.clientY - lastMouseY) > 10) {
+        lastMouseX = e.clientX;
+        lastMouseY = e.clientY;
+        wakeFromZen();
+      }
+    };
+
+    armZenTimer();
+    window.addEventListener('pointerdown', wakeFromZen, { passive: true });
+    window.addEventListener('touchstart', wakeFromZen, { passive: true });
+    window.addEventListener('keydown', wakeFromZen);
+    window.addEventListener('wheel', wakeFromZen, { passive: true });
+    window.addEventListener('mousemove', onMouseMove, { passive: true });
+
+    return () => {
+      if (pomodoroZenTimerRef.current) {
+        clearTimeout(pomodoroZenTimerRef.current);
+        pomodoroZenTimerRef.current = null;
+      }
+      window.removeEventListener('pointerdown', wakeFromZen);
+      window.removeEventListener('touchstart', wakeFromZen);
+      window.removeEventListener('keydown', wakeFromZen);
+      window.removeEventListener('wheel', wakeFromZen);
+      window.removeEventListener('mousemove', onMouseMove);
+    };
+  }, [isPomodoroOpen, isTimerRunning, isEditingPomodoro, isEditingPomodoroTask]);
 
   // ─── Sync Engine ───
   useEffect(() => {
@@ -8929,17 +8999,45 @@ function AppContent({ isPreview = false }) {
             };
 
             return (
-              <div className="fixed inset-0 z-[10000] bg-[#000000] text-[#FFFFFF] overflow-y-auto select-none animate-in fade-in duration-200">
+              <div
+                onClickCapture={(e) => {
+                  if (isPomodoroZenRef.current || (Date.now() - pomodoroZenWokeAtRef.current) < 350) {
+                    e.stopPropagation();
+                    e.preventDefault();
+                  }
+                }}
+                className="fixed inset-0 z-[10000] bg-[#000000] text-[#FFFFFF] overflow-y-auto select-none animate-in fade-in duration-200"
+              >
+                {/* Invisible wake shield while in Zen Mode so first tap only wakes controls & re-arms timer */}
+                {isPomodoroZen && (
+                  <div
+                    onClick={(e) => {
+                      e.stopPropagation();
+                      e.preventDefault();
+                      isPomodoroZenRef.current = false;
+                      pomodoroZenWokeAtRef.current = Date.now();
+                      setIsPomodoroZen(false);
+                    }}
+                    className="fixed inset-0 z-30 cursor-pointer"
+                    aria-label="Wake controls"
+                  />
+                )}
+
                 <div className="min-h-screen w-full max-w-[420px] mx-auto px-6 pt-[calc(env(safe-area-inset-top,0px)+1.5rem)] sm:pt-[calc(env(safe-area-inset-top,0px)+2rem)] pb-[calc(env(safe-area-inset-bottom,0px)+1.75rem)] flex flex-col justify-between">
 
-                  {/* Header — Stark Minimal Monochrome */}
-                  <header className="w-full flex items-center justify-between h-11 shrink-0">
+                  {/* Header — Stark Minimal Monochrome (fades out in Zen Mode) */}
+                  <header
+                    className={`w-full flex items-center justify-between h-11 shrink-0 transition-opacity duration-500 ease-[cubic-bezier(0.22,1,0.36,1)] ${
+                      isPomodoroZen ? 'opacity-0 pointer-events-none' : 'opacity-100'
+                    }`}
+                  >
                     <div className="flex items-center gap-3">
                       <button
                         type="button"
                         onClick={() => {
                           setIsEditingPomodoro(false);
                           setIsEditingPomodoroTask(false);
+                          setIsPomodoroZen(false);
                           popNav();
                         }}
                         className="w-9 h-9 rounded-full border border-white/[0.12] hover:bg-white/[0.08] text-white/75 hover:text-white flex items-center justify-center transition-colors active:scale-95 cursor-pointer"
@@ -8961,6 +9059,7 @@ function AppContent({ isPreview = false }) {
                         onClick={() => {
                           setIsEditingPomodoro(false);
                           setIsEditingPomodoroTask(false);
+                          setIsPomodoroZen(false);
                           popNav();
                         }}
                         className="w-9 h-9 rounded-full border border-white/[0.12] hover:bg-white/[0.08] text-white/55 hover:text-white flex items-center justify-center transition-colors active:scale-95 cursor-pointer"
@@ -8972,220 +9071,247 @@ function AppContent({ isPreview = false }) {
                     </div>
                   </header>
 
-                  {/* Centerpiece — Open Canvas Frame F Dot-Matrix Sandglass */}
+                  {/* Centerpiece — Open Canvas Floating Dot-Matrix Sandglass */}
                   <main className="flex-1 flex flex-col items-center justify-center py-4">
-                    <DotMatrixSandglass
-                      initialSeconds={pomodoroInitialTime}
-                      remainingSeconds={pomodoroTime}
-                      isRunning={isTimerRunning}
-                      flipSignal={pomodoroFlipSignal}
-                      onFlipComplete={(newRemSec) => {
-                        setPomodoroTime(newRemSec);
-                        if (pomodoroAutoStartRef.current && newRemSec > 0) {
-                          pomodoroAutoStartRef.current = false;
-                          getAudioCtx();
-                          setIsTimerRunning(true);
-                        } else {
-                          pomodoroAutoStartRef.current = false;
-                        }
-                      }}
-                    />
-
-                    {/* Time Readout */}
                     <div
-                      role="timer"
-                      aria-live="off"
-                      className="mt-4 font-mono text-[46px] font-light tracking-[-0.02em] leading-none text-white tabular-nums"
+                      className="will-change-transform transition-transform duration-700 ease-[cubic-bezier(0.22,1,0.36,1)]"
+                      style={{
+                        transform: isPomodoroZen ? 'translateY(88px) scale(1.36)' : 'translateY(0px) scale(1)',
+                      }}
                     >
-                      {formattedTime}
+                      <DotMatrixSandglass
+                        initialSeconds={pomodoroInitialTime}
+                        remainingSeconds={pomodoroTime}
+                        isRunning={isTimerRunning}
+                        flipSignal={pomodoroFlipSignal}
+                        onFlipComplete={(newRemSec) => {
+                          setPomodoroTime(newRemSec);
+                          if (pomodoroAutoStartRef.current && newRemSec > 0) {
+                            pomodoroAutoStartRef.current = false;
+                            getAudioCtx();
+                            setIsTimerRunning(true);
+                          } else {
+                            pomodoroAutoStartRef.current = false;
+                          }
+                        }}
+                      />
                     </div>
 
-                    {/* Subtle 4-cycle progress dots */}
-                    <div className="mt-3 flex items-center gap-1.5">
-                      {[1, 2, 3, 4].map((dot) => (
-                        <span
-                          key={dot}
-                          className={`h-1.5 rounded-full transition-colors ${
-                            dot <= (pomodoroSessionStep || 1)
-                              ? 'w-3.5 bg-white'
-                              : 'w-1.5 bg-white/20'
-                          }`}
-                        />
-                      ))}
-                    </div>
+                    {/* Controls & Readout Block (dissolves smoothly in Zen Mode) */}
+                    <div
+                      className={`w-full flex flex-col items-center transition-opacity duration-500 ease-[cubic-bezier(0.22,1,0.36,1)] ${
+                        isPomodoroZen ? 'opacity-0 pointer-events-none' : 'opacity-100'
+                      }`}
+                    >
+                      {/* Time Readout */}
+                      <div
+                        role="timer"
+                        aria-live="off"
+                        className="mt-4 font-mono text-[46px] font-light tracking-[-0.02em] leading-none text-white tabular-nums"
+                      >
+                        {formattedTime}
+                      </div>
 
-                    {/* Minimal Inline Task Selector */}
-                    <div className="mt-3 w-full max-w-[290px] flex flex-col items-center">
-                      {isEditingPomodoroTask ? (
-                        <div className="w-full flex flex-col gap-2.5 animate-in fade-in duration-150">
-                          <div className="flex items-center gap-2 border-b border-white/25 pb-1">
+                      {/* Subtle 4-cycle progress dots */}
+                      <div className="mt-3 flex items-center gap-1.5">
+                        {[1, 2, 3, 4].map((dot) => (
+                          <span
+                            key={dot}
+                            className={`h-1.5 rounded-full transition-colors ${
+                              dot <= (pomodoroSessionStep || 1)
+                                ? 'w-3.5 bg-white'
+                                : 'w-1.5 bg-white/20'
+                            }`}
+                          />
+                        ))}
+                      </div>
+
+                      {/* Minimal Inline Task Selector */}
+                      <div className="mt-3 w-full max-w-[290px] flex flex-col items-center">
+                        {isEditingPomodoroTask ? (
+                          <div className="w-full flex flex-col gap-2.5 animate-in fade-in duration-150">
+                            <div className="flex items-center gap-2 border-b border-white/25 pb-1">
+                              <input
+                                type="text"
+                                value={activePomodoroTask.name}
+                                onChange={(e) => setActivePomodoroTask(prev => ({ ...prev, name: e.target.value }))}
+                                onKeyDown={(e) => e.key === 'Enter' && setIsEditingPomodoroTask(false)}
+                                placeholder="What are you focusing on?"
+                                autoFocus
+                                className="flex-1 bg-transparent text-[13px] text-white placeholder:text-white/30 outline-none text-center"
+                              />
+                              <button
+                                type="button"
+                                onClick={() => setIsEditingPomodoroTask(false)}
+                                className="w-6 h-6 rounded-full bg-white text-black flex items-center justify-center shrink-0 cursor-pointer"
+                                aria-label="Save task"
+                              >
+                                <Check size={13} strokeWidth={2.2} />
+                              </button>
+                            </div>
+                            {taskChips.length > 0 && (
+                              <div className="flex items-center justify-center gap-1.5 flex-wrap">
+                                {taskChips.map((chip) => (
+                                  <button
+                                    key={chip}
+                                    type="button"
+                                    onClick={() => {
+                                      setActivePomodoroTask(prev => ({ ...prev, name: chip }));
+                                      setIsEditingPomodoroTask(false);
+                                    }}
+                                    className={`px-2.5 py-1 rounded-full text-[11px] font-mono border transition-colors cursor-pointer truncate max-w-[140px] ${
+                                      activePomodoroTask.name === chip
+                                        ? 'bg-white text-black border-white font-medium'
+                                        : 'border-white/[0.12] text-white/55 hover:text-white hover:border-white/30'
+                                    }`}
+                                  >
+                                    {chip}
+                                  </button>
+                                ))}
+                              </div>
+                            )}
+                          </div>
+                        ) : (
+                          <button
+                            type="button"
+                            onClick={() => setIsEditingPomodoroTask(true)}
+                            className="text-[13px] text-white/45 hover:text-white/85 transition-colors cursor-pointer py-1 px-2 truncate max-w-full"
+                          >
+                            {activePomodoroTask.name || 'Add task'}
+                          </button>
+                        )}
+                      </div>
+
+                      {/* Minimal Duration Presets (Scales Sand Volume Live) */}
+                      <div className="mt-6 h-9 flex items-center justify-center">
+                        {isTimerRunning ? (
+                          <span className="font-mono text-[12px] text-white/35 tabular-nums">
+                            {Math.round(pomodoroInitialTime / 60)} min
+                          </span>
+                        ) : isEditingPomodoro ? (
+                          <div className="flex items-center gap-2">
                             <input
-                              type="text"
-                              value={activePomodoroTask.name}
-                              onChange={(e) => setActivePomodoroTask(prev => ({ ...prev, name: e.target.value }))}
-                              onKeyDown={(e) => e.key === 'Enter' && setIsEditingPomodoroTask(false)}
-                              placeholder="What are you focusing on?"
+                              type="number"
+                              min={1}
+                              max={120}
+                              value={editMinutes}
+                              onChange={(e) => setEditMinutes(e.target.value)}
+                              onKeyDown={(e) => e.key === 'Enter' && handleApplyCustomMins()}
                               autoFocus
-                              className="flex-1 bg-transparent text-[13px] text-white placeholder:text-white/30 outline-none text-center"
+                              className="w-16 h-8 rounded-full bg-white/[0.06] border border-white/25 text-center font-mono text-[13px] text-white outline-none focus:border-white"
                             />
                             <button
                               type="button"
-                              onClick={() => setIsEditingPomodoroTask(false)}
-                              className="w-6 h-6 rounded-full bg-white text-black flex items-center justify-center shrink-0 cursor-pointer"
-                              aria-label="Save task"
+                              onClick={handleApplyCustomMins}
+                              className="h-8 px-3.5 rounded-full bg-white text-black text-[12px] font-medium cursor-pointer"
                             >
-                              <Check size={13} strokeWidth={2.2} />
+                              {t('save')}
+                            </button>
+                            <button
+                              type="button"
+                              onClick={() => setIsEditingPomodoro(false)}
+                              className="h-8 px-2 text-[12px] text-white/40 hover:text-white cursor-pointer"
+                            >
+                              Cancel
                             </button>
                           </div>
-                          {taskChips.length > 0 && (
-                            <div className="flex items-center justify-center gap-1.5 flex-wrap">
-                              {taskChips.map((chip) => (
+                        ) : (
+                          <div className="flex items-center gap-1">
+                            {PRESETS.map((m) => {
+                              const isActive = Math.round(pomodoroInitialTime / 60) === m;
+                              return (
                                 <button
-                                  key={chip}
+                                  key={m}
                                   type="button"
                                   onClick={() => {
-                                    setActivePomodoroTask(prev => ({ ...prev, name: chip }));
-                                    setIsEditingPomodoroTask(false);
+                                    haptic('light');
+                                    const secs = m * 60;
+                                    setPomodoroInitialTime(secs);
+                                    setPomodoroTime(secs);
+                                    setEditMinutes(m);
                                   }}
-                                  className={`px-2.5 py-1 rounded-full text-[11px] font-mono border transition-colors cursor-pointer truncate max-w-[140px] ${
-                                    activePomodoroTask.name === chip
-                                      ? 'bg-white text-black border-white font-medium'
-                                      : 'border-white/[0.12] text-white/55 hover:text-white hover:border-white/30'
+                                  className={`h-8 px-2.5 rounded-full font-mono text-[12px] tabular-nums transition-colors cursor-pointer ${
+                                    isActive
+                                      ? 'bg-white text-black font-medium'
+                                      : 'text-white/40 hover:text-white'
                                   }`}
                                 >
-                                  {chip}
+                                  {m}
                                 </button>
-                              ))}
-                            </div>
-                          )}
-                        </div>
-                      ) : (
+                              );
+                            })}
+                            <button
+                              type="button"
+                              onClick={() => {
+                                setEditMinutes(Math.round(pomodoroInitialTime / 60));
+                                setIsEditingPomodoro(true);
+                              }}
+                              title="Custom minutes"
+                              aria-label="Custom minutes"
+                              className="h-8 px-2.5 rounded-full font-mono text-[12px] text-white/35 hover:text-white transition-colors cursor-pointer"
+                            >
+                              +
+                            </button>
+                          </div>
+                        )}
+                      </div>
+
+                      {/* Primary Controls — Physical Flip + Start/Pause + Ambient Sounds */}
+                      <div className="mt-6 flex items-center gap-3">
                         <button
                           type="button"
-                          onClick={() => setIsEditingPomodoroTask(true)}
-                          className="text-[13px] text-white/45 hover:text-white/85 transition-colors cursor-pointer py-1 px-2 truncate max-w-full"
+                          onClick={() => handleFlipPomodoro(false)}
+                          aria-label="Flip hourglass"
+                          title="Flip"
+                          className="w-12 h-12 rounded-full border border-white/[0.16] hover:border-white/40 text-white/70 hover:text-white flex items-center justify-center transition-colors active:scale-95 cursor-pointer"
                         >
-                          {activePomodoroTask.name || 'Add task'}
+                          <RotateCcw size={16} strokeWidth={1.6} />
                         </button>
-                      )}
-                    </div>
 
-                    {/* Minimal Duration Presets (Scales Sand Volume Live) */}
-                    <div className="mt-6 h-9 flex items-center justify-center">
-                      {isTimerRunning ? (
-                        <span className="font-mono text-[12px] text-white/35 tabular-nums">
-                          {Math.round(pomodoroInitialTime / 60)} min
-                        </span>
-                      ) : isEditingPomodoro ? (
-                        <div className="flex items-center gap-2">
-                          <input
-                            type="number"
-                            min={1}
-                            max={120}
-                            value={editMinutes}
-                            onChange={(e) => setEditMinutes(e.target.value)}
-                            onKeyDown={(e) => e.key === 'Enter' && handleApplyCustomMins()}
-                            autoFocus
-                            className="w-16 h-8 rounded-full bg-white/[0.06] border border-white/25 text-center font-mono text-[13px] text-white outline-none focus:border-white"
-                          />
-                          <button
-                            type="button"
-                            onClick={handleApplyCustomMins}
-                            className="h-8 px-3.5 rounded-full bg-white text-black text-[12px] font-medium cursor-pointer"
-                          >
-                            {t('save')}
-                          </button>
-                          <button
-                            type="button"
-                            onClick={() => setIsEditingPomodoro(false)}
-                            className="h-8 px-2 text-[12px] text-white/40 hover:text-white cursor-pointer"
-                          >
-                            Cancel
-                          </button>
-                        </div>
-                      ) : (
-                        <div className="flex items-center gap-1">
-                          {PRESETS.map((m) => {
-                            const isActive = Math.round(pomodoroInitialTime / 60) === m;
-                            return (
-                              <button
-                                key={m}
-                                type="button"
-                                onClick={() => {
-                                  haptic('light');
-                                  const secs = m * 60;
-                                  setPomodoroInitialTime(secs);
-                                  setPomodoroTime(secs);
-                                  setEditMinutes(m);
-                                }}
-                                className={`h-8 px-2.5 rounded-full font-mono text-[12px] tabular-nums transition-colors cursor-pointer ${
-                                  isActive
-                                    ? 'bg-white text-black font-medium'
-                                    : 'text-white/40 hover:text-white'
-                                }`}
-                              >
-                                {m}
-                              </button>
-                            );
-                          })}
-                          <button
-                            type="button"
-                            onClick={() => {
-                              setEditMinutes(Math.round(pomodoroInitialTime / 60));
-                              setIsEditingPomodoro(true);
-                            }}
-                            title="Custom minutes"
-                            aria-label="Custom minutes"
-                            className="h-8 px-2.5 rounded-full font-mono text-[12px] text-white/35 hover:text-white transition-colors cursor-pointer"
-                          >
-                            +
-                          </button>
-                        </div>
-                      )}
-                    </div>
+                        <button
+                          type="button"
+                          onClick={handleTogglePomodoro}
+                          className={`h-12 px-10 rounded-full text-[14px] font-medium flex items-center justify-center gap-2 transition-colors active:scale-[0.98] cursor-pointer ${
+                            isTimerRunning
+                              ? 'border border-white/25 bg-transparent text-white hover:bg-white/[0.08]'
+                              : 'bg-white text-black hover:bg-white/90'
+                          }`}
+                        >
+                          {isTimerRunning ? (
+                            <>
+                              <Pause size={15} strokeWidth={1.8} />
+                              <span>Pause</span>
+                            </>
+                          ) : (
+                            <>
+                              <Play size={15} strokeWidth={1.8} />
+                              <span>{isFinished ? 'Flip & start' : pomodoroTime < pomodoroInitialTime ? 'Resume' : t('start')}</span>
+                            </>
+                          )}
+                        </button>
 
-                    {/* Primary Controls — Physical Flip + Start/Pause */}
-                    <div className="mt-6 flex items-center gap-3">
-                      <button
-                        type="button"
-                        onClick={() => handleFlipPomodoro(false)}
-                        aria-label="Flip hourglass"
-                        title="Flip"
-                        className="w-12 h-12 rounded-full border border-white/[0.16] hover:border-white/40 text-white/70 hover:text-white flex items-center justify-center transition-colors active:scale-95 cursor-pointer"
-                      >
-                        <RotateCcw size={16} strokeWidth={1.6} />
-                      </button>
-
-                      <button
-                        type="button"
-                        onClick={handleTogglePomodoro}
-                        className={`h-12 px-10 rounded-full text-[14px] font-medium flex items-center justify-center gap-2 transition-colors active:scale-[0.98] cursor-pointer ${
-                          isTimerRunning
-                            ? 'border border-white/25 bg-transparent text-white hover:bg-white/[0.08]'
-                            : 'bg-white text-black hover:bg-white/90'
-                        }`}
-                      >
-                        {isTimerRunning ? (
-                          <>
-                            <Pause size={15} strokeWidth={1.8} />
-                            <span>Pause</span>
-                          </>
-                        ) : (
-                          <>
-                            <Play size={15} strokeWidth={1.8} />
-                            <span>{isFinished ? 'Flip & start' : pomodoroTime < pomodoroInitialTime ? 'Resume' : t('start')}</span>
-                          </>
-                        )}
-                      </button>
+                        <button
+                          type="button"
+                          onClick={() => pushNav('ambient')}
+                          aria-label={isAr ? 'الأصوات المحيطية' : 'Ambient Sounds'}
+                          title={isAr ? 'الأصوات المحيطية' : 'Ambient Sounds'}
+                          className="w-12 h-12 rounded-full border border-white/[0.16] hover:border-white/40 text-white/70 hover:text-white flex items-center justify-center transition-colors active:scale-95 cursor-pointer"
+                        >
+                          <Headphones size={16} strokeWidth={1.6} />
+                        </button>
+                      </div>
                     </div>
                   </main>
 
-                  {/* Quiet Audio Mini Players Footer */}
-                  <footer className="pt-4 shrink-0 flex flex-wrap items-center justify-center gap-2.5 w-full">
+                  {/* Quiet Footer — Spotify appears ONLY when a song is actively playing (fades out in Zen Mode) */}
+                  <footer
+                    className={`pt-4 shrink-0 flex items-center justify-center w-full min-h-[12px] transition-opacity duration-500 ease-[cubic-bezier(0.22,1,0.36,1)] ${
+                      isPomodoroZen ? 'opacity-0 pointer-events-none' : 'opacity-100'
+                    }`}
+                  >
                     {!isPreview && (
                       <SpotifyWidget lang={lang} theme={theme} themeColor="#FFFFFF" variant="compact" userId={user?.id} />
                     )}
-                    <AmbientSoundWidget lang={lang} theme={theme} themeColor="#FFFFFF" variant="compact" onOpenModal={() => pushNav('ambient')} />
                   </footer>
                 </div>
               </div>
