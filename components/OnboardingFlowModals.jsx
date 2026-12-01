@@ -4,7 +4,7 @@ import React, { useState, useEffect } from 'react';
 import {
   Flame, ShieldAlert, Headphones, Users, ArrowRight, ArrowLeft, Check,
   Clock, Volume2, ShieldCheck, Bell, ListChecks, Plus, Edit2,
-  Target, PlaneTakeoff, Timer, Zap, Sparkles, BarChart2, Settings, BookOpen, Calendar, Lock, Radio
+  Target, PlaneTakeoff, Timer, Sparkles, BarChart2, Settings, BookOpen, Calendar, Lock, Radio
 } from 'lucide-react';
 import { SignIn } from '@/components/AuthBridge';
 import {
@@ -161,7 +161,7 @@ export function PreLoginWelcomeTourModal() {
 //    2. Today's Tasks & Automatic Rollover
 //    3. Set Mission & Date Switcher
 //    4. Emergency Shields ( Dedicated Step )
-//    5. Focus Menu (Pomodoro, Flight Focus & Deep Flow)
+//    5. Focus Menu (Pomodoro & Flight Focus)
 //    6. Ambient Sounds & Spotify Integration ( Dedicated Step )
 //    7. Friends, Live Presence & Quiet Study Rooms ( Dedicated Step )
 //    8. Privacy, Ghost Mode, Analytics & Appearance ( Dedicated Step )
@@ -313,9 +313,9 @@ const POST_LOGIN_TOUR_STEPS = [
   {
     id: 'focus_modals_guide',
     badge: 'Step 5 of 8 · Focus Menu',
-    title: 'Pomodoro, Flight Focus & Deep Flow',
+    title: 'Pomodoro & Flight Focus',
     subtitle: 'Tap the Focus icon in the bottom navigation bar',
-    description: 'Choose from 3 specialized focus modes: Pomodoro (10/20/25/30m interval timer), Flight Focus (pick a seat on a real airborne flight, open 3D Window Seat & collect Boarding Passes), or Deep Flow (count-up timer with a floating Dynamic Island pill).',
+    description: 'Choose between 2 specialized focus modes: Pomodoro (10/20/25/30m interval timer) or Flight Focus (pick a seat on a real airborne flight, open 3D Window Seat & collect Boarding Passes).',
     preview: (
       <div className="w-full p-3.5 rounded-2xl bg-[#141415] border border-white/10 flex flex-col gap-2 text-left">
         <div className="p-2.5 rounded-xl bg-[#19191b] border border-white/10 flex items-center gap-3">
@@ -330,13 +330,6 @@ const POST_LOGIN_TOUR_STEPS = [
           <div className="min-w-0">
             <p className="text-xs font-bold text-white">Flight Focus & 3D Window Seat</p>
             <p className="text-[11px] text-white/50 truncate">Live global radar, seat selection & Boarding Pass vault</p>
-          </div>
-        </div>
-        <div className="p-2.5 rounded-xl bg-[#19191b] border border-white/10 flex items-center gap-3">
-          <Zap size={16} className="text-white/85 shrink-0" />
-          <div className="min-w-0">
-            <p className="text-xs font-bold text-white">Deep Flow</p>
-            <p className="text-[11px] text-white/50 truncate">Open-ended count-up timer from Onset to Hyperflow</p>
           </div>
         </div>
       </div>

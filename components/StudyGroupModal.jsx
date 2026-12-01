@@ -1,7 +1,7 @@
 'use client';
 
 import React, { useState, useEffect, useRef } from 'react';
-import { X, Lock, Globe, Users, Copy, Check, Plus, Headphones, Zap } from 'lucide-react';
+import { X, Lock, Globe, Users, Copy, Check, Plus, Headphones, Timer } from 'lucide-react';
 
 const DEMO_ROOMS_LIST = [
   {
@@ -15,7 +15,7 @@ const DEMO_ROOMS_LIST = [
     startedAt: new Date(Date.now() - 42 * 60 * 1000).toISOString(),
     memberCount: 2,
     members: [
-      { id: 'm1', userId: 'u1', username: 'omar', name: 'Omar', topic: 'Dynamic Programming', elapsedSeconds: 2520, modeLabel: 'Deep Flow · PHASE 2' },
+      { id: 'm1', userId: 'u1', username: 'omar', name: 'Omar', topic: 'Dynamic Programming', elapsedSeconds: 2520, modeLabel: 'Pomodoro' },
       { id: 'm2', userId: 'u2', username: 'sara', name: 'Sara', topic: 'Linear Algebra', elapsedSeconds: 1140, modeLabel: 'Pomodoro' },
     ],
   },
@@ -30,8 +30,8 @@ const DEMO_ROOMS_LIST = [
     startedAt: new Date(Date.now() - 68 * 60 * 1000).toISOString(),
     memberCount: 3,
     members: [
-      { id: 'm3', userId: 'u3', username: 'youssef', name: 'Youssef', topic: 'System Design', elapsedSeconds: 4080, modeLabel: 'Deep Flow · PHASE 3' },
-      { id: 'm4', userId: 'u4', username: 'mona', name: 'Mona', topic: 'Organic Chemistry', elapsedSeconds: 1920, modeLabel: 'Deep Flow · PHASE 2' },
+      { id: 'm3', userId: 'u3', username: 'youssef', name: 'Youssef', topic: 'System Design', elapsedSeconds: 4080, modeLabel: 'Pomodoro' },
+      { id: 'm4', userId: 'u4', username: 'mona', name: 'Mona', topic: 'Organic Chemistry', elapsedSeconds: 1920, modeLabel: 'In Room' },
       { id: 'm5', userId: 'u5', username: 'ahmed', name: 'Ahmed', topic: 'OS Notes', elapsedSeconds: 900, modeLabel: 'Flight Focus' },
     ],
   },
@@ -51,7 +51,7 @@ export default function StudyGroupModal({
   onClose,
   isPreview = false,
   apiFetch,
-  onOpenDeepFlow,
+  onOpenPomodoro,
   onOpenSoundLibrary,
 }) {
   const [loading, setLoading] = useState(true);
@@ -216,7 +216,7 @@ export default function StudyGroupModal({
         startedAt: new Date().toISOString(),
         memberCount: 1,
         members: [
-          { id: 'me', userId: 'me', username: 'you', name: 'You', topic: myTopic, elapsedSeconds: 0, modeLabel: 'Deep Flow · PHASE 1' },
+          { id: 'me', userId: 'me', username: 'you', name: 'You', topic: myTopic, elapsedSeconds: 0, modeLabel: 'In Room' },
         ],
       });
       setRoomName('');
@@ -516,17 +516,17 @@ export default function StudyGroupModal({
               </div>
             </div>
 
-            {onOpenDeepFlow && (
+            {onOpenPomodoro && (
               <button
                 type="button"
                 onClick={() => {
                   onClose();
-                  onOpenDeepFlow();
+                  onOpenPomodoro();
                 }}
                 className="w-full h-12 rounded-full bg-white text-black font-medium text-[14px] flex items-center justify-center gap-2 hover:bg-white/90 active:scale-[0.98] transition-all cursor-pointer mt-4"
               >
-                <Zap size={15} />
-                <span>Open Deep Flow</span>
+                <Timer size={15} />
+                <span>Open Pomodoro</span>
               </button>
             )}
           </div>

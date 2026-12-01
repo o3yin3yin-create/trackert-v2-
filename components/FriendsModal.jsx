@@ -5,7 +5,7 @@ import {
   Users, Plus, X, Search, Check, Copy, Share2, 
   Shield, AlertCircle, Loader2, ChevronLeft, ChevronRight,
   Music, Plane, Clock, MoreHorizontal, ShieldAlert, Trash2, Lock,
-  Pin, CalendarDays, Eye, Timer, BookOpen, Zap
+  Pin, CalendarDays, Eye, Timer, BookOpen
 } from 'lucide-react';
 import { apiFetch } from '@/lib/api';
 import { translations } from '@/lib/translations';
@@ -483,7 +483,7 @@ export default function FriendsModal({
 
   // Count active friends
   const activeFriendsCount = useMemo(() => {
-    return friendsWithPresence.filter((f) => f.presence.kind === 'focus' || f.presence.kind === 'flow' || f.presence.kind === 'flight' || f.presence.kind === 'music' || f.presence.kind === 'lecture').length;
+    return friendsWithPresence.filter((f) => f.presence.kind === 'focus' || f.presence.kind === 'flight' || f.presence.kind === 'music' || f.presence.kind === 'lecture').length;
   }, [friendsWithPresence]);
 
   // Close handler for presence bottom sheet
@@ -902,7 +902,6 @@ export default function FriendsModal({
                   <div className="flex items-center justify-between">
                     <span className="font-mono text-[11px] font-bold tracking-[2px] text-[#525252] uppercase flex items-center gap-1.5">
                       {actKind === 'focus' && <Timer size={13} className="text-[#0a0a0a]" />}
-                      {actKind === 'flow' && <Zap size={13} className="text-[#0a0a0a]" />}
                       {(actKind === 'lecture' || actKind === 'scheduled') && <BookOpen size={13} className="text-[#0a0a0a]" />}
                       {actKind === 'flight' && <Plane size={13} className="text-[#0a0a0a]" />}
                       {actKind === 'music' && <Music size={13} className="text-[#0a0a0a]" />}
@@ -1007,7 +1006,7 @@ export default function FriendsModal({
               <div className="flex flex-col min-w-0">
                 <span 
                   className="font-extrabold tracking-tight text-[#0a0a0a] leading-tight select-text truncate"
-                  style={{ fontSize: `${(presence.kind === 'focus' || presence.kind === 'flow') ? Math.min(presence.bigSize || 56, 34) : Math.min(presence.bigSize || 36, 22)}px` }}
+                  style={{ fontSize: `${presence.kind === 'focus' ? Math.min(presence.bigSize || 56, 34) : Math.min(presence.bigSize || 36, 22)}px` }}
                 >
                   {presence.big}
                 </span>

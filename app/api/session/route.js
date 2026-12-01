@@ -79,7 +79,7 @@ export async function POST(req) {
     const { type, data } = body;
 
     // Validate type enum
-    const validTypes = ['pomodoro', 'flight', 'flow', null, ''];
+    const validTypes = ['pomodoro', 'flight', null, ''];
     if (type !== undefined && !validTypes.includes(type)) {
       return NextResponse.json({ error: 'Invalid session type' }, { status: 400, headers: cors });
     }

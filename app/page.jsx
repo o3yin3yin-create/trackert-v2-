@@ -1,5 +1,5 @@
 "use client";
-import { Bell, SlidersHorizontal, Palette, Sparkles, Target, Focus, Check, Plus, Trash2, Edit2, X, Home, BarChart2, ChevronDown, ChevronUp, ListChecks, ChevronLeft, ChevronRight, BookOpen, Download, RotateCcw, Timer, ShieldAlert, Shield, Settings, Play, Pause, Moon, Sun, Clock, Flame, PlaneTakeoff, Loader2, Globe, Volume2, VolumeX, Compass, Navigation, Map as MapIcon, Plane, Maximize, Minimize, Dices, Users, User, Calendar, CalendarDays, MapPin, Radio, Music, LayoutGrid, Share2, ExternalLink, Hourglass, GraduationCap, Briefcase, FileText, Dumbbell, Pin, LogOut, Mail, Info, Headphones, Lock, Camera, Upload, Zap } from 'lucide-react';
+import { Bell, SlidersHorizontal, Palette, Sparkles, Target, Focus, Check, Plus, Trash2, Edit2, X, Home, BarChart2, ChevronDown, ChevronUp, ListChecks, ChevronLeft, ChevronRight, BookOpen, Download, RotateCcw, Timer, ShieldAlert, Shield, Settings, Play, Pause, Moon, Sun, Clock, Flame, PlaneTakeoff, Loader2, Globe, Volume2, VolumeX, Compass, Navigation, Map as MapIcon, Plane, Maximize, Minimize, Dices, Users, User, Calendar, CalendarDays, MapPin, Radio, Music, LayoutGrid, Share2, ExternalLink, Hourglass, GraduationCap, Briefcase, FileText, Dumbbell, Pin, LogOut, Mail, Info, Headphones, Lock, Camera, Upload } from 'lucide-react';
 import React, { useState, useEffect, useRef, useCallback, useMemo, Component } from 'react';
 import { createPortal } from 'react-dom';
 import { useUser, useAuth, useClerk, Show, SignInButton, SignUpButton, UserButton, SignIn, SignUp } from '../components/AuthBridge';
@@ -21,7 +21,7 @@ const BoardingPass = dynamic(() => import('../components/BoardingPass'), { ssr: 
 const BoardingPassCard = dynamic(() => import('../components/BoardingPassCard'), { ssr: false });
 const WindowSeat = dynamic(() => import('../components/WindowSeat'), { ssr: false });
 const FlightFocusModal = dynamic(() => import('../components/FlightFocusModal'), { ssr: false });
-const DeepFlowModal = dynamic(() => import('../components/DeepFlowModal'), { ssr: false });
+const DotMatrixSandglass = dynamic(() => import('../components/DotMatrixSandglass'), { ssr: false });
 const StudyGroupModal = dynamic(() => import('../components/StudyGroupModal'), { ssr: false });
 const SeatSelection = dynamic(() => import('../components/SeatSelection'), { ssr: false });
 const AdminPanel = dynamic(() => import('../components/AdminPanel'), { ssr: false });
@@ -1055,7 +1055,6 @@ const getPreviewData = () => {
   ];
 
   const widgets = [
-    { id: 'flow', mode: 'auto', size: 'full' },
     { id: 'flight', mode: 'always', size: 'full' },
     { id: 'friends', mode: 'always', size: 'full' },
     { id: 'pomodoro', mode: 'auto', size: 'full' },
@@ -1391,19 +1390,8 @@ function AppContent({ isPreview = false }) {
 
 
   
-  // --- Deep Flow (Open Time Focus) States ---
-  const [isDeepFlowOpen, setIsDeepFlowOpen] = useState(false);
+  // --- Study Group State ---
   const [isStudyGroupOpen, setIsStudyGroupOpen] = useState(false);
-  const [quietFlowJoinNotice, setQuietFlowJoinNotice] = useState(null);
-  const [flowSeconds, setFlowSeconds] = useState(0);
-  const [isFlowRunning, setIsFlowRunning] = useState(false);
-  const [flowTaskName, setFlowTaskName] = useState('');
-  const flowLastTickRef = useRef(Date.now());
-  const FLOW_CHECKIN_INTERVAL_SEC = 4 * 60 * 60;
-  const FLOW_CHECKIN_GRACE_SEC = 5 * 60;
-  const flowNextCheckInSecRef = useRef(FLOW_CHECKIN_INTERVAL_SEC);
-  const flowNotifiedCheckInSecRef = useRef(null);
-  const [flowCheckInPrompt, setFlowCheckInPrompt] = useState(null);
 
   // --- Flight Focus States ---
   const [isFlightFocusOpen, setIsFlightFocusOpen] = useState(false);
@@ -1581,6 +1569,9 @@ function AppContent({ isPreview = false }) {
   const [isAmbientModalOpen, setIsAmbientModalOpen] = useState(false);
   const [isPomodoroOpen, setIsPomodoroOpen] = useState(false);
   const [isEditingPomodoro, setIsEditingPomodoro] = useState(false);
+  const [isEditingPomodoroTask, setIsEditingPomodoroTask] = useState(false);
+  const [pomodoroFlipSignal, setPomodoroFlipSignal] = useState(0);
+  const pomodoroAutoStartRef = useRef(false);
   const [editMinutes, setEditMinutes] = useState(25);
   const [pomodoroInitialTime, setPomodoroInitialTime] = useState(() => {
     if (typeof window !== 'undefined') {
@@ -1890,19 +1881,8 @@ function AppContent({ isPreview = false }) {
         const rawNotifs = Array.isArray(data.notifications) ? data.notifications : [];
         
         // Filter out already dismissed notifications
-        const notifs = rawNotifs.filter(n => !dismissedNotifIdsRef.current.has(n.id));
-        const flowJoinNotif = notifs.find(n => n.type === 'flow_join' && (Date.now() - (n.createdAt || 0)) < 180_000);
-        if (flowJoinNotif) {
-          dismissedNotifIdsRef.current.add(flowJoinNotif.id);
-          setQuietFlowJoinNotice({ id: flowJoinNotif.id, name: flowJoinNotif.fromName || flowJoinNotif.fromUsername || 'A friend' });
-          apiFetch('/api/friends/notifications/dismiss', {
-            method: 'POST',
-            headers: { 'Content-Type': 'application/json' },
-            body: JSON.stringify({ id: flowJoinNotif.id }),
-          }).catch(() => {});
-        }
-        const visibleNotifs = notifs.filter(n => n.type !== 'flow_join');
-        const totalCount = incomingReqs.length + visibleNotifs.length;
+        const notifs = rawNotifs.filter(n => !dismissedNotifIdsRef.current.has(n.id) && n.type !== 'flow_join');
+        const totalCount = incomingReqs.length + notifs.length;
         setFriendsIncomingCount(totalCount);
 
         const list = Array.isArray(data.friends) ? data.friends : [];
@@ -1986,19 +1966,8 @@ function AppContent({ isPreview = false }) {
         const data = await res.json();
         const incomingReqs = Array.isArray(data.incoming) ? data.incoming : [];
         const rawNotifs = Array.isArray(data.notifications) ? data.notifications : [];
-        const notifs = rawNotifs.filter(n => !dismissedNotifIdsRef.current.has(n.id));
-        const flowJoinNotif = notifs.find(n => n.type === 'flow_join' && (Date.now() - (n.createdAt || 0)) < 180_000);
-        if (flowJoinNotif) {
-          dismissedNotifIdsRef.current.add(flowJoinNotif.id);
-          setQuietFlowJoinNotice({ id: flowJoinNotif.id, name: flowJoinNotif.fromName || flowJoinNotif.fromUsername || 'A friend' });
-          apiFetch('/api/friends/notifications/dismiss', {
-            method: 'POST',
-            headers: { 'Content-Type': 'application/json' },
-            body: JSON.stringify({ id: flowJoinNotif.id }),
-          }).catch(() => {});
-        }
-        const visibleNotifs = notifs.filter(n => n.type !== 'flow_join');
-        const totalCount = incomingReqs.length + visibleNotifs.length;
+        const notifs = rawNotifs.filter(n => !dismissedNotifIdsRef.current.has(n.id) && n.type !== 'flow_join');
+        const totalCount = incomingReqs.length + notifs.length;
         setFriendsIncomingCount(totalCount);
         const list = Array.isArray(data.friends) ? data.friends : [];
         setFriendsList(list);
@@ -2093,7 +2062,7 @@ function AppContent({ isPreview = false }) {
   // --- Theme & Background ---
   const [theme, setTheme] = useState('dark');
   const [bgStyle, setBgStyle] = useState('aurora'); // 'aurora' | 'solid'
-  const t = (key) => translations[lang][key] || key;
+  const t = useCallback((key) => translations[lang][key] || key, [lang]);
   const tEn = (key) => translations.en[key] || key;
   const auroraGlowAlpha = Math.round((auroraIntensity / 100) * 0.5 * 255).toString(16).padStart(2, '0');
 
@@ -2291,7 +2260,6 @@ function AppContent({ isPreview = false }) {
   const [widgetsConfig, setWidgetsConfig] = useState(() => {
     if (isPreview) return getPreviewData().widgets;
     const DEFAULT_WIDGETS = [
-      { id: 'flow', mode: 'auto', size: 'full' },
       { id: 'pomodoro', mode: 'auto', size: 'full' },
       { id: 'flight', mode: 'auto', size: 'full' },
       { id: 'spotify', mode: 'auto', size: 'full' },
@@ -2304,9 +2272,11 @@ function AppContent({ isPreview = false }) {
         if (saved) {
           const parsed = JSON.parse(saved);
           if (Array.isArray(parsed) && parsed.length > 0) {
-            const existingIds = new Set(parsed.map(w => w.id));
+            const validIds = new Set(DEFAULT_WIDGETS.map(dw => dw.id));
+            const cleaned = parsed.filter(w => w && validIds.has(w.id));
+            const existingIds = new Set(cleaned.map(w => w.id));
             const missing = DEFAULT_WIDGETS.filter(dw => !existingIds.has(dw.id));
-            return [...parsed.map(w => ({ size: 'full', ...w })), ...missing];
+            return [...cleaned.map(w => ({ size: 'full', ...w })), ...missing];
           }
         }
       } catch (e) {}
@@ -2962,16 +2932,10 @@ function AppContent({ isPreview = false }) {
               setIsFlightTimerRunning(false);
               setSelectedFlight(null);
             };
-            const clearLocalFlow = () => {
-              if (typeof window !== 'undefined') localStorage.removeItem('daybase_active_flow_v1');
-              setIsFlowRunning(false);
-              setFlowSeconds(0);
-            };
 
             if (authoritative.activeSessionType === 'pomodoro' && authoritative.activeSessionData) {
               const remaining = authoritative.activeSessionData.endTime - now;
               clearLocalFlight();
-              clearLocalFlow();
               if (remaining > 0) {
                 setPomodoroInitialTime(authoritative.activeSessionData.initialTime || 25 * 60);
                 setPomodoroTime(remaining);
@@ -2994,7 +2958,6 @@ function AppContent({ isPreview = false }) {
             } else if (authoritative.activeSessionType === 'flight' && authoritative.activeSessionData?.flight) {
               const remaining = authoritative.activeSessionData.flight.estimatedArrival - now;
               clearLocalPomodoro();
-              clearLocalFlow();
               if (remaining > 0) {
                 const wasFlightSynced = syncSessionRef.current.lastSyncedType === 'flight';
                 syncSessionRef.current.lastSyncedType = 'flight';
@@ -3011,35 +2974,10 @@ function AppContent({ isPreview = false }) {
                 syncSessionRef.current.lastSyncedType = null;
                 clearLocalFlight();
               }
-            } else if (authoritative.activeSessionType === 'flow' && authoritative.activeSessionData) {
-              clearLocalPomodoro();
-              clearLocalFlight();
-              const startTime = Number(authoritative.activeSessionData.startTime || now);
-              const elapsed = Math.max(0, now - startTime);
-              const taskName = authoritative.activeSessionData.taskName || 'Deep Flow';
-              const wasFlowSynced = syncSessionRef.current.lastSyncedType === 'flow';
-              syncSessionRef.current.lastSyncedType = 'flow';
-              setFlowSeconds(elapsed);
-              if (authoritative.activeSessionData.taskName) {
-                setFlowTaskName(authoritative.activeSessionData.taskName);
-              }
-              setIsFlowRunning(true);
-              if (typeof window !== 'undefined') {
-                localStorage.setItem('daybase_active_flow_v1', JSON.stringify({
-                  accumulatedSec: elapsed,
-                  isRunning: true,
-                  lastActive: Date.now(),
-                  taskName,
-                }));
-              }
-              if (!isSilent && !wasFlowSynced) {
-                setIsDeepFlowOpen(true);
-              }
             } else {
               syncSessionRef.current.lastSyncedType = null;
               clearLocalPomodoro();
               clearLocalFlight();
-              clearLocalFlow();
             }
           }
           
@@ -3896,9 +3834,6 @@ function AppContent({ isPreview = false }) {
       case 'flightFocus':
         setIsFlightFocusOpen(visible);
         break;
-      case 'flow':
-        setIsDeepFlowOpen(visible);
-        break;
       case 'studyGroup':
         setIsStudyGroupOpen(visible);
         break;
@@ -3988,7 +3923,6 @@ function AppContent({ isPreview = false }) {
     setIsPomodoroOpen(false);
     setIsAmbientModalOpen(false);
     setIsFlightFocusOpen(false);
-    setIsDeepFlowOpen(false);
     setIsStudyGroupOpen(false);
     setIsHowToUseOpen(false);
     setIsCardsModalOpen(false);
@@ -4101,7 +4035,6 @@ function AppContent({ isPreview = false }) {
       ambient: 'ambient',
       flight: 'flightFocus',
       friends: 'friends',
-      flow: 'flow',
       studyGroup: 'studyGroup',
     };
     if (mapping[target]) {
@@ -4729,297 +4662,6 @@ function AppContent({ isPreview = false }) {
     };
   }, [isTimerRunning, activePomodoroTask, t]);
 
-  // --- Deep Flow (Open Time) Timer & Session Synchronization ---
-  const flowSecondsRef = useRef(0);
-  useEffect(() => {
-    flowSecondsRef.current = flowSeconds;
-  }, [flowSeconds]);
-
-  useEffect(() => {
-    if (typeof window !== 'undefined') {
-      try {
-        const saved = localStorage.getItem('daybase_active_flow_v1');
-        if (saved) {
-          const parsed = JSON.parse(saved);
-          if (parsed && typeof parsed === 'object') {
-            if (parsed.taskName) setFlowTaskName(parsed.taskName);
-            const nextCheckIn = Number(parsed.nextCheckInSec) || FLOW_CHECKIN_INTERVAL_SEC;
-            flowNextCheckInSecRef.current = nextCheckIn;
-            let accumulated = Number(parsed.accumulatedSec) || 0;
-            if (parsed.isRunning && parsed.lastActive) {
-              const delta = Math.max(0, Math.floor((Date.now() - parsed.lastActive) / 1000));
-              accumulated += delta;
-              if (accumulated >= nextCheckIn + FLOW_CHECKIN_GRACE_SEC) {
-                // 5-minute check-in grace window already expired while away -> auto-close session
-                localStorage.removeItem('daybase_active_flow_v1');
-                flowNextCheckInSecRef.current = FLOW_CHECKIN_INTERVAL_SEC;
-                setFlowSeconds(0);
-                setIsFlowRunning(false);
-                return;
-              }
-              if (accumulated >= nextCheckIn) {
-                const remaining = Math.max(1, FLOW_CHECKIN_GRACE_SEC - (accumulated - nextCheckIn));
-                setFlowCheckInPrompt({ remainingSec: remaining });
-              }
-              setIsFlowRunning(true);
-            }
-            flowSecondsRef.current = accumulated;
-            setFlowSeconds(accumulated);
-          }
-        }
-      } catch (_) {}
-    }
-  }, []);
-
-  useEffect(() => {
-    if (!isFlowRunning) {
-      flowLastTickRef.current = Date.now();
-      return;
-    }
-
-    flowLastTickRef.current = Date.now();
-    const tick = () => {
-      const now = Date.now();
-      const deltaMs = now - flowLastTickRef.current;
-      const deltaSecs = Math.floor(deltaMs / 1000);
-      if (deltaSecs >= 1) {
-        flowLastTickRef.current = now;
-        const prev = flowSecondsRef.current;
-        const nextCheckIn = flowNextCheckInSecRef.current;
-        const expireAt = nextCheckIn + FLOW_CHECKIN_GRACE_SEC;
-        const rawNext = prev + deltaSecs;
-
-        // If 5-minute grace window expired without confirmation -> cap stats & auto-end session
-        if (rawNext >= expireAt) {
-          const creditedDelta = Math.max(0, expireAt - prev);
-          const todayStr = getFormatDateStr(new Date());
-          if (creditedDelta > 0) {
-            setFocusTimeData(p => {
-              const updated = { ...p, [todayStr]: (p[todayStr] || 0) + creditedDelta };
-              if (typeof window !== 'undefined') localStorage.setItem('daybase_focusTime_v4', JSON.stringify(updated));
-              return updated;
-            });
-            if (flowTaskName) {
-              setPomodoroTasksData(p => {
-                const updated = { ...p };
-                if (!updated[todayStr]) updated[todayStr] = [];
-                const existingIdx = updated[todayStr].findIndex(tk => tk.name === flowTaskName);
-                if (existingIdx > -1) {
-                  updated[todayStr][existingIdx].timeSpent += creditedDelta;
-                } else {
-                  updated[todayStr].push({ name: flowTaskName, color: '#30d158', timeSpent: creditedDelta });
-                }
-                if (typeof window !== 'undefined') localStorage.setItem('daybase_pomodoro_tasks_v1', JSON.stringify(updated));
-                return updated;
-              });
-            }
-          }
-
-          flowSecondsRef.current = 0;
-          flowNextCheckInSecRef.current = FLOW_CHECKIN_INTERVAL_SEC;
-          flowNotifiedCheckInSecRef.current = null;
-          setFlowCheckInPrompt(null);
-          setIsFlowRunning(false);
-          setFlowSeconds(0);
-          if (typeof window !== 'undefined') {
-            localStorage.removeItem('daybase_active_flow_v1');
-          }
-          if (syncSessionRef.current.lastSyncedType === 'flow') {
-            syncSessionRef.current.lastSyncedType = null;
-            apiFetch('/api/session', { method: 'POST', body: JSON.stringify({ type: null, data: null }) }).catch(() => {});
-          }
-          return;
-        }
-
-        // Trigger 4-hour check-in prompt & notification
-        if (rawNext >= nextCheckIn) {
-          const remaining = Math.max(1, expireAt - rawNext);
-          setFlowCheckInPrompt({ remainingSec: remaining });
-          if (flowNotifiedCheckInSecRef.current !== nextCheckIn) {
-            flowNotifiedCheckInSecRef.current = nextCheckIn;
-            showLocalNotification(
-              'Are you still here?',
-              {
-                body: 'Deep Flow has been running for 4 hours. Confirm within 5 minutes or it will close automatically.',
-                tag: 'bokra-flow-checkin',
-              }
-            );
-          }
-        }
-
-        flowSecondsRef.current = rawNext;
-        setFlowSeconds(rawNext);
-        if (typeof window !== 'undefined') {
-          localStorage.setItem('daybase_active_flow_v1', JSON.stringify({
-            accumulatedSec: rawNext,
-            isRunning: true,
-            lastActive: now,
-            taskName: flowTaskName,
-            nextCheckInSec: nextCheckIn,
-          }));
-        }
-
-        const todayStr = getFormatDateStr(new Date());
-        setFocusTimeData(prevFocus => {
-          const updated = { ...prevFocus, [todayStr]: (prevFocus[todayStr] || 0) + deltaSecs };
-          if (typeof window !== 'undefined') {
-            localStorage.setItem('daybase_focusTime_v4', JSON.stringify(updated));
-          }
-          return updated;
-        });
-
-        if (flowTaskName) {
-          setPomodoroTasksData(prevTasks => {
-            const updated = { ...prevTasks };
-            if (!updated[todayStr]) updated[todayStr] = [];
-            const existingIdx = updated[todayStr].findIndex(tk => tk.name === flowTaskName);
-            if (existingIdx > -1) {
-              updated[todayStr][existingIdx].timeSpent += deltaSecs;
-            } else {
-              updated[todayStr].push({ name: flowTaskName, color: '#30d158', timeSpent: deltaSecs });
-            }
-            if (typeof window !== 'undefined') {
-              localStorage.setItem('daybase_pomodoro_tasks_v1', JSON.stringify(updated));
-            }
-            return updated;
-          });
-        }
-      }
-    };
-
-    const interval = setInterval(tick, 1000);
-    window.addEventListener('visibilitychange', tick);
-    window.addEventListener('focus', tick);
-    return () => {
-      clearInterval(interval);
-      window.removeEventListener('visibilitychange', tick);
-      window.removeEventListener('focus', tick);
-    };
-  }, [isFlowRunning, flowTaskName, lang]);
-
-  // Sync Deep Flow session to backend for friends & cross-device
-  useEffect(() => {
-    if (!isMounted || !isCloudLoaded || !user || isPreview) return;
-    if (isFlowRunning) {
-      if (syncSessionRef.current.lastSyncedType !== 'flow') {
-        const startTime = Math.floor(Date.now() / 1000) - flowSeconds;
-        const data = {
-          startTime,
-          elapsedSec: flowSeconds,
-          taskName: flowTaskName || 'Deep Flow'
-        };
-        lastLocalSessionActionAtRef.current = Date.now();
-        syncSessionRef.current.lastSyncedType = 'flow';
-        apiFetch('/api/session', {
-          method: 'POST',
-          body: JSON.stringify({ type: 'flow', data })
-        }).catch(() => {});
-      }
-    } else {
-      if (syncSessionRef.current.lastSyncedType === 'flow') {
-        lastLocalSessionActionAtRef.current = Date.now();
-        syncSessionRef.current.lastSyncedType = null;
-        apiFetch('/api/session', { method: 'POST', body: JSON.stringify({ type: null, data: null }) }).catch(() => {});
-      }
-    }
-  }, [isFlowRunning, isMounted, isCloudLoaded, user, isPreview]);
-
-  const syncFlowCheckInPush = (isRunning, currentSec, targetCheckInSec) => {
-    if (!user || isPreview) return;
-    if (!isRunning) {
-      apiFetch('/api/push/schedule', {
-        method: 'POST',
-        body: JSON.stringify({ kind: 'flow', refId: 'checkin', cancel: true }),
-      }).catch(() => {});
-      return;
-    }
-    const remainingMs = Math.max(10_000, (targetCheckInSec - currentSec) * 1000);
-    apiFetch('/api/push/schedule', {
-      method: 'POST',
-      body: JSON.stringify({
-        kind: 'flow',
-        refId: 'checkin',
-        fireAtMs: Date.now() + remainingMs,
-        title: 'Are you still here?',
-        body: 'Deep Flow has been running for 4 hours. Confirm within 5 minutes or it will close automatically.',
-        tag: 'bokra-flow-checkin',
-      }),
-    }).catch(() => {});
-  };
-
-  const handleConfirmFlowCheckIn = () => {
-    haptic('light');
-    const nextTarget = flowSecondsRef.current + FLOW_CHECKIN_INTERVAL_SEC;
-    flowNextCheckInSecRef.current = nextTarget;
-    flowNotifiedCheckInSecRef.current = null;
-    setFlowCheckInPrompt(null);
-    if (typeof window !== 'undefined') {
-      localStorage.setItem('daybase_active_flow_v1', JSON.stringify({
-        accumulatedSec: flowSecondsRef.current,
-        isRunning: isFlowRunning,
-        lastActive: Date.now(),
-        taskName: flowTaskName,
-        nextCheckInSec: nextTarget,
-      }));
-    }
-    syncFlowCheckInPush(isFlowRunning, flowSecondsRef.current, nextTarget);
-  };
-
-  const handleToggleFlow = () => {
-    haptic('medium');
-    lastLocalSessionActionAtRef.current = Date.now();
-    setIsFlowRunning(prev => {
-      const next = !prev;
-      if (typeof window !== 'undefined') {
-        localStorage.setItem('daybase_active_flow_v1', JSON.stringify({
-          accumulatedSec: flowSeconds,
-          isRunning: next,
-          lastActive: Date.now(),
-          taskName: flowTaskName,
-          nextCheckInSec: flowNextCheckInSecRef.current,
-        }));
-      }
-      syncFlowCheckInPush(next, flowSeconds, flowNextCheckInSecRef.current);
-      return next;
-    });
-  };
-
-  const handleResetFlow = () => {
-    haptic('light');
-    lastLocalSessionActionAtRef.current = Date.now();
-    flowSecondsRef.current = 0;
-    flowNextCheckInSecRef.current = FLOW_CHECKIN_INTERVAL_SEC;
-    flowNotifiedCheckInSecRef.current = null;
-    setFlowCheckInPrompt(null);
-    setIsFlowRunning(false);
-    setFlowSeconds(0);
-    syncFlowCheckInPush(false, 0, FLOW_CHECKIN_INTERVAL_SEC);
-    if (typeof window !== 'undefined') {
-      localStorage.removeItem('daybase_active_flow_v1');
-    }
-    if (syncSessionRef.current.lastSyncedType === 'flow') {
-      syncSessionRef.current.lastSyncedType = null;
-      apiFetch('/api/session', { method: 'POST', body: JSON.stringify({ type: null, data: null }) }).catch(() => {});
-    }
-  };
-
-  const handleFinishFlowSession = (totalSecs, taskName) => {
-    haptic('success');
-    lastLocalSessionActionAtRef.current = Date.now();
-    flowNextCheckInSecRef.current = FLOW_CHECKIN_INTERVAL_SEC;
-    flowNotifiedCheckInSecRef.current = null;
-    setFlowCheckInPrompt(null);
-    setIsFlowRunning(false);
-    syncFlowCheckInPush(false, 0, FLOW_CHECKIN_INTERVAL_SEC);
-    if (typeof window !== 'undefined') {
-      localStorage.removeItem('daybase_active_flow_v1');
-    }
-    if (syncSessionRef.current.lastSyncedType === 'flow') {
-      syncSessionRef.current.lastSyncedType = null;
-      apiFetch('/api/session', { method: 'POST', body: JSON.stringify({ type: null, data: null }) }).catch(() => {});
-    }
-  };
-
   // ─── Sync Engine ───
   useEffect(() => {
     const updateOnlineStatus = () => setIsOnline(navigator.onLine);
@@ -5105,9 +4747,8 @@ function AppContent({ isPreview = false }) {
 
   const handleJoinFriendSession = (info) => {
     if (!info) return;
-    const { friendName, friendUsername, presence, sessionData } = info;
+    const { friendName, presence, sessionData } = info;
     const isFlight = sessionData?.type === 'flight' || presence?.status === 'flight';
-    const isFlow = sessionData?.type === 'flow' || presence?.kind === 'flow';
 
     if (isFlight) {
       if (sessionData?.flight) {
@@ -5119,21 +4760,6 @@ function AppContent({ isPreview = false }) {
       setIsFlightTimerRunning(true);
       recordFlightActivity();
       openNav('flightFocus');
-    } else if (isFlow) {
-      // Join quietly with own topic (never overwrite with friend's topic)
-      setFlowTaskName('');
-      if (!isFlowRunning) {
-        setFlowSeconds(0);
-      }
-      setIsFlowRunning(true);
-      openNav('flow');
-      if (!isPreview && friendUsername) {
-        apiFetch('/api/friends/nudge', {
-          method: 'POST',
-          headers: { 'Content-Type': 'application/json' },
-          body: JSON.stringify({ username: friendUsername, type: 'flow_join' }),
-        }).catch(() => {});
-      }
     } else {
       const initTime = sessionData?.initialTime || 25 * 60;
       const remSec = sessionData?.remainingSec != null ? sessionData.remainingSec : initTime;
@@ -5675,7 +5301,6 @@ function AppContent({ isPreview = false }) {
                 onClick={(e) => {
                   e.stopPropagation();
                   setActivePomodoroTask(prev => ({ ...prev, name: task.text }));
-                  setFlowTaskName(task.text);
                   if (isTasksModalOpen) popNav();
                   openNav('pomodoro');
                 }}
@@ -7126,10 +6751,6 @@ function AppContent({ isPreview = false }) {
           </div>
         </div>
       );
-    }
-
-    if (widgetId === 'flow') {
-      return null;
     }
 
     if (widgetId === 'spotify') {
@@ -9249,35 +8870,6 @@ function AppContent({ isPreview = false }) {
           document.body
         )}
 
-        {/* ---------------- DEEP FLOW MODAL (OPEN TIME FOCUS) ---------------- */}
-        {isDeepFlowOpen && isMounted && createPortal(
-          <DeepFlowModal
-            isOpen={isDeepFlowOpen}
-            onClose={popNav}
-            flowSeconds={flowSeconds}
-            isFlowRunning={isFlowRunning}
-            flowTaskName={flowTaskName}
-            setFlowTaskName={setFlowTaskName}
-            todayFocusSeconds={focusTimeData[getFormatDateStr(new Date())] || 0}
-            quietJoinNotice={quietFlowJoinNotice}
-            onDismissJoinNotice={() => setQuietFlowJoinNotice(null)}
-            onToggleTimer={handleToggleFlow}
-            onResetTimer={handleResetFlow}
-            onFinishSession={handleFinishFlowSession}
-            onOpenSoundLibrary={() => pushNav('ambient')}
-            themeColor={themeColor}
-            quickSuggestions={[
-              ...(dailyTasks || [])
-                .filter(tk => tk && typeof tk.text === 'string' && tk.text.trim() && !tk.deleted && !tk.completed && !tk.name?.includes('✈'))
-                .map(tk => tk.text.trim()),
-              ...(activeScheduledHabits || [])
-                .filter(hb => hb && hb.name && ['study', 'lecture', 'exam'].includes(hb.category))
-                .map(hb => hb.name.trim()),
-            ]}
-          />,
-          document.body
-        )}
-
         {/* ---------------- STUDY GROUP MODAL (QUIET ROOMS) ---------------- */}
         {isStudyGroupOpen && isMounted && createPortal(
           <StudyGroupModal
@@ -9285,7 +8877,7 @@ function AppContent({ isPreview = false }) {
             onClose={popNav}
             isPreview={isPreview}
             apiFetch={apiFetch}
-            onOpenDeepFlow={() => navTo('flow')}
+            onOpenPomodoro={() => navTo('pomodoro')}
             onOpenSoundLibrary={() => pushNav('ambient')}
           />,
           document.body
@@ -9293,241 +8885,311 @@ function AppContent({ isPreview = false }) {
 
         {isPomodoroOpen && createPortal(
           (() => {
-            const PRESETS = [10, 20, 25, 30];
-            const radius = 80;
-            const circ = 2 * Math.PI * radius;
-            const progress = pomodoroInitialTime > 0 ? pomodoroTime / pomodoroInitialTime : 1;
-            const dashOffset = circ * (1 - progress);
-            const neon = themeColor;
+            const PRESETS = [10, 20, 25, 30, 45, 60];
+            const todayMins = Math.floor((focusTimeData[getFormatDateStr(new Date())] || 0) / 60);
+            const minsPart = Math.floor(Math.max(0, pomodoroTime) / 60);
+            const secsPart = Math.max(0, pomodoroTime) % 60;
+            const formattedTime = `${String(minsPart).padStart(2, '0')}:${String(secsPart).padStart(2, '0')}`;
+            const isFinished = pomodoroTime <= 0;
+
+            const taskChips = Array.from(new Set([
+              ...(dailyTasks || [])
+                .filter(tk => tk && typeof tk.text === 'string' && tk.text.trim() && !tk.deleted && !tk.completed && !tk.name?.includes('✈'))
+                .map(tk => tk.text.trim()),
+              ...(activeScheduledHabits || [])
+                .filter(hb => hb && hb.name && ['study', 'lecture', 'exam'].includes(hb.category))
+                .map(hb => hb.name.trim()),
+            ])).slice(0, 4);
+
+            const handleFlipPomodoro = (autoStart = false) => {
+              haptic('light');
+              setIsTimerRunning(false);
+              pomodoroAutoStartRef.current = autoStart;
+              setPomodoroFlipSignal(s => s + 1);
+            };
+
+            const handleTogglePomodoro = () => {
+              haptic('light');
+              getAudioCtx();
+              if (pomodoroTime <= 0) {
+                handleFlipPomodoro(true);
+                return;
+              }
+              setIsTimerRunning(r => !r);
+            };
+
+            const handleApplyCustomMins = () => {
+              const parsed = Math.max(1, Math.min(120, parseInt(editMinutes, 10) || 25));
+              const secs = parsed * 60;
+              setIsTimerRunning(false);
+              setPomodoroInitialTime(secs);
+              setPomodoroTime(secs);
+              setEditMinutes(parsed);
+              setIsEditingPomodoro(false);
+            };
 
             return (
-              <div className="fixed inset-0 z-[10000] bg-black overflow-y-auto animate-in fade-in duration-200">
-                <div className="min-h-screen w-full max-w-lg mx-auto px-5 pt-[calc(env(safe-area-inset-top,0px)+2rem)] sm:pt-[calc(env(safe-area-inset-top,0px)+2.5rem)] pb-[calc(env(safe-area-inset-bottom,0px)+2rem)] flex flex-col justify-between items-center">
-                  {/* Header */}
-                  <div className="w-full flex justify-between items-center mb-6 pb-4 border-b border-white/10">
+              <div className="fixed inset-0 z-[10000] bg-[#000000] text-[#FFFFFF] overflow-y-auto select-none animate-in fade-in duration-200">
+                <div className="min-h-screen w-full max-w-[420px] mx-auto px-6 pt-[calc(env(safe-area-inset-top,0px)+1.5rem)] sm:pt-[calc(env(safe-area-inset-top,0px)+2rem)] pb-[calc(env(safe-area-inset-bottom,0px)+1.75rem)] flex flex-col justify-between">
+
+                  {/* Header — Stark Minimal Monochrome */}
+                  <header className="w-full flex items-center justify-between h-11 shrink-0">
                     <div className="flex items-center gap-3">
-                      <button 
-                        onClick={popNav} 
-                        className="p-2.5 bg-white/10 rounded-full hover:bg-white/20 text-white transition-all active:scale-90"
+                      <button
+                        type="button"
+                        onClick={() => {
+                          setIsEditingPomodoro(false);
+                          setIsEditingPomodoroTask(false);
+                          popNav();
+                        }}
+                        className="w-9 h-9 rounded-full border border-white/[0.12] hover:bg-white/[0.08] text-white/75 hover:text-white flex items-center justify-center transition-colors active:scale-95 cursor-pointer"
                         aria-label="Back"
                       >
-                        <ChevronLeft size={20} className={''} />
+                        <ChevronLeft size={17} strokeWidth={1.6} />
                       </button>
-                      <h2 className="text-2xl font-black tracking-tight text-white flex items-center gap-2">
-                        <Timer size={24} className="text-orange-400" /> {t('pomodoro')}
+                      <h2 className="text-[16px] font-medium tracking-[-0.01em] text-white">
+                        {t('pomodoro')}
                       </h2>
                     </div>
-                    <button onClick={popNav} className="p-2.5 bg-white/5 rounded-full hover:bg-white/15 text-white/60 hover:text-white transition-all">
-                      <X size={18} />
-                    </button>
-                  </div>
 
-                  <div className="flex flex-col items-center justify-center my-auto w-full">
-                    {/* Preset Buttons */}
-                    {!isTimerRunning && (
-                      <div style={{ display: 'flex', gap: '10px', marginBottom: '24px', flexWrap: 'wrap', justifyContent: 'center' }}>
-                        {PRESETS.map(m => {
-                          const isActive = pomodoroInitialTime === m * 60;
-                          return (
-                            <button key={m} onClick={() => {
-                              haptic('light');
-                              const secs = m * 60;
-                              setPomodoroInitialTime(secs);
-                              setPomodoroTime(secs);
-                            }} style={{
-                              padding: '8px 18px',
-                              borderRadius: '999px',
-                              fontWeight: 700,
-                              fontSize: '13px',
-                              cursor: 'pointer',
-                              border: isActive ? `1.5px solid ${neon}` : '1.5px solid rgba(255,255,255,0.12)',
-                              background: isActive ? `${neon}22` : 'rgba(255,255,255,0.04)',
-                              color: isActive ? neon : 'rgba(255,255,255,0.5)',
-                              boxShadow: isActive ? `0 0 12px ${neon}55` : 'none',
-                              transition: 'all 0.2s ease',
-                            }}>{m} mins</button>
-                          );
-                        })}
-                      </div>
-                    )}
+                    <div className="flex items-center gap-3">
+                      <span className="font-mono text-[12px] text-white/40 tabular-nums">
+                        {todayMins}m
+                      </span>
+                      <button
+                        type="button"
+                        onClick={() => {
+                          setIsEditingPomodoro(false);
+                          setIsEditingPomodoroTask(false);
+                          popNav();
+                        }}
+                        className="w-9 h-9 rounded-full border border-white/[0.12] hover:bg-white/[0.08] text-white/55 hover:text-white flex items-center justify-center transition-colors active:scale-95 cursor-pointer"
+                        aria-label={isTimerRunning ? 'Minimize' : 'Close'}
+                        title={isTimerRunning ? 'Minimize (keeps running)' : 'Close'}
+                      >
+                        {isTimerRunning ? <ChevronDown size={16} strokeWidth={1.6} /> : <X size={15} strokeWidth={1.6} />}
+                      </button>
+                    </div>
+                  </header>
 
-                {/* Main Card — Horizontal */}
-                <div className="w-full max-w-[360px] liquid-panel rounded-[32px] p-9 flex flex-col items-center relative shadow-2xl mb-24" style={{ gap: '32px' }}>
-                  {/* Close / Minimize */}
-                  <button onClick={() => { setIsEditingPomodoro(false); popNav(); }} style={{
-                    position: 'absolute', top: '14px', right: '14px',
-                    background: 'rgba(128,128,128,0.2)', border: 'none',
-                    borderRadius: '50%', width: '32px', height: '32px',
-                    color: 'rgba(128,128,128,0.8)', cursor: 'pointer',
-                    display: 'flex', alignItems: 'center', justifyContent: 'center',
-                  }}>
-                    {isTimerRunning ? <ChevronDown size={18} className="text-white" /> : <X size={16} className="text-white" />}
-                  </button>
+                  {/* Centerpiece — Open Canvas Frame F Dot-Matrix Sandglass */}
+                  <main className="flex-1 flex flex-col items-center justify-center py-4">
+                    <DotMatrixSandglass
+                      initialSeconds={pomodoroInitialTime}
+                      remainingSeconds={pomodoroTime}
+                      isRunning={isTimerRunning}
+                      flipSignal={pomodoroFlipSignal}
+                      onFlipComplete={(newRemSec) => {
+                        setPomodoroTime(newRemSec);
+                        if (pomodoroAutoStartRef.current && newRemSec > 0) {
+                          pomodoroAutoStartRef.current = false;
+                          getAudioCtx();
+                          setIsTimerRunning(true);
+                        } else {
+                          pomodoroAutoStartRef.current = false;
+                        }
+                      }}
+                    />
 
-                  {/* Task Configuration (Before Start) */}
-                  {!isTimerRunning && !isEditingPomodoro && (
-                     <div className="w-full flex flex-col items-center gap-2.5 mt-4 -mb-2 z-10 animate-in fade-in">
-                        <input 
-                          type="text" 
-                          placeholder="What are you focusing on? (e.g. Python)" 
-                          value={activePomodoroTask.name}
-                          onChange={(e) => setActivePomodoroTask(prev => ({ ...prev, name: e.target.value }))}
-                          className="w-full bg-white/5 border border-white/10 rounded-xl px-4 py-2 text-sm text-center outline-none focus:border-white/30 text-white placeholder:text-white/30"
+                    {/* Time Readout */}
+                    <div
+                      role="timer"
+                      aria-live="off"
+                      className="mt-4 font-mono text-[46px] font-light tracking-[-0.02em] leading-none text-white tabular-nums"
+                    >
+                      {formattedTime}
+                    </div>
+
+                    {/* Subtle 4-cycle progress dots */}
+                    <div className="mt-3 flex items-center gap-1.5">
+                      {[1, 2, 3, 4].map((dot) => (
+                        <span
+                          key={dot}
+                          className={`h-1.5 rounded-full transition-colors ${
+                            dot <= (pomodoroSessionStep || 1)
+                              ? 'w-3.5 bg-white'
+                              : 'w-1.5 bg-white/20'
+                          }`}
                         />
-                        {(() => {
-                          const taskChips = Array.from(new Set([
-                            ...(dailyTasks || [])
-                              .filter(tk => tk && typeof tk.text === 'string' && tk.text.trim() && !tk.deleted && !tk.completed && !tk.name?.includes('✈'))
-                              .map(tk => tk.text.trim()),
-                            ...(activeScheduledHabits || [])
-                              .filter(hb => hb && hb.name && ['study', 'lecture', 'exam'].includes(hb.category))
-                              .map(hb => hb.name.trim()),
-                          ])).slice(0, 4);
-                          if (taskChips.length === 0) return null;
-                          return (
-                            <div className="flex items-center justify-center gap-1.5 flex-wrap w-full">
+                      ))}
+                    </div>
+
+                    {/* Minimal Inline Task Selector */}
+                    <div className="mt-3 w-full max-w-[290px] flex flex-col items-center">
+                      {isEditingPomodoroTask ? (
+                        <div className="w-full flex flex-col gap-2.5 animate-in fade-in duration-150">
+                          <div className="flex items-center gap-2 border-b border-white/25 pb-1">
+                            <input
+                              type="text"
+                              value={activePomodoroTask.name}
+                              onChange={(e) => setActivePomodoroTask(prev => ({ ...prev, name: e.target.value }))}
+                              onKeyDown={(e) => e.key === 'Enter' && setIsEditingPomodoroTask(false)}
+                              placeholder="What are you focusing on?"
+                              autoFocus
+                              className="flex-1 bg-transparent text-[13px] text-white placeholder:text-white/30 outline-none text-center"
+                            />
+                            <button
+                              type="button"
+                              onClick={() => setIsEditingPomodoroTask(false)}
+                              className="w-6 h-6 rounded-full bg-white text-black flex items-center justify-center shrink-0 cursor-pointer"
+                              aria-label="Save task"
+                            >
+                              <Check size={13} strokeWidth={2.2} />
+                            </button>
+                          </div>
+                          {taskChips.length > 0 && (
+                            <div className="flex items-center justify-center gap-1.5 flex-wrap">
                               {taskChips.map((chip) => (
                                 <button
                                   key={chip}
                                   type="button"
-                                  onClick={() => setActivePomodoroTask(prev => ({ ...prev, name: chip }))}
-                                  className={`px-2.5 py-1 rounded-full text-[10px] font-mono transition-all cursor-pointer truncate max-w-[140px] border ${
+                                  onClick={() => {
+                                    setActivePomodoroTask(prev => ({ ...prev, name: chip }));
+                                    setIsEditingPomodoroTask(false);
+                                  }}
+                                  className={`px-2.5 py-1 rounded-full text-[11px] font-mono border transition-colors cursor-pointer truncate max-w-[140px] ${
                                     activePomodoroTask.name === chip
-                                      ? 'bg-white text-black border-white font-bold'
-                                      : 'bg-white/[0.04] text-white/60 border-white/10 hover:text-white hover:border-white/25'
+                                      ? 'bg-white text-black border-white font-medium'
+                                      : 'border-white/[0.12] text-white/55 hover:text-white hover:border-white/30'
                                   }`}
                                 >
                                   {chip}
                                 </button>
                               ))}
                             </div>
-                          );
-                        })()}
-                     </div>
-                  )}
-
-                  {/* TOP: Label + Time + Stop */}
-                  <div style={{ display: 'flex', flexDirection: 'column', alignItems: 'center', gap: '12px', width: '100%' }}>
-                    <span style={{ fontSize: '11px', fontWeight: 700, letterSpacing: '0.12em', color: `${neon}cc`, textTransform: 'uppercase', display: 'flex', alignItems: 'center', gap: '5px' }}>
-                      <Timer size={12} /> {t('pomodoro')}
-                    </span>
-
-                    {!isEditingPomodoro ? (
-                      <>
-                        <div className="text-white" style={{ fontSize: '32px', fontWeight: 900, letterSpacing: '4px', lineHeight: 1, fontVariantNumeric: 'tabular-nums', display: 'flex', alignItems: 'baseline', gap: '16px' }}>
-                          <span>{String(Math.floor(pomodoroTime / 60)).padStart(2,'0')}</span>
-                          <span style={{ color: neon, opacity: 0.8, fontSize: '24px' }}>:</span>
-                          <span>{String(pomodoroTime % 60).padStart(2,'0')}</span>
-                        </div>
-                        <div style={{ display: 'flex', gap: '8px', marginTop: '4px', justifyContent: 'center' }}>
-                          {isTimerRunning ? (
-                            <button onClick={() => { haptic('light'); setIsTimerRunning(false); }} style={{
-                              padding: '9px 20px', borderRadius: '999px', fontWeight: 700,
-                              fontSize: '13px', background: 'rgba(239,68,68,0.12)',
-                              color: '#ef4444', border: '1px solid rgba(239,68,68,0.25)', cursor: 'pointer',
-                            }}>{t('stopFocus')}</button>
-                          ) : (
-                            <>
-                              <button onClick={() => { haptic('light'); getAudioCtx(); setIsTimerRunning(true); }} style={{
-                                padding: '9px 22px', borderRadius: '999px', fontWeight: 700,
-                                fontSize: '13px', background: neon, color: '#000', border: 'none', cursor: 'pointer',
-                                boxShadow: `0 0 20px ${neon}88`,
-                              }}>{t('start')}</button>
-                              <button onClick={() => setIsEditingPomodoro(true)} className="bg-white/5 text-white/50 border border-white/10" style={{
-                                padding: '9px 14px', borderRadius: '999px', fontWeight: 700,
-                                fontSize: '12px', cursor: 'pointer',
-                                display: 'flex', alignItems: 'center', gap: '4px',
-                              }}><Settings size={14} /> {t('edit')}</button>
-                            </>
                           )}
                         </div>
-                      </>
-                    ) : (
-                      <div style={{ display: 'flex', flexDirection: 'column', alignItems: 'center', gap: '10px' }}>
-                        <label className="text-white/30" style={{ fontSize: '11px', fontWeight: 600, letterSpacing: '0.08em' }}>{t('minutes')}</label>
-                        <input type="number" defaultValue={Math.floor(pomodoroInitialTime / 60)}
-                          onChange={e => {
-                            const secs = (parseInt(e.target.value) || 0) * 60;
-                            setPomodoroInitialTime(secs);
-                            setPomodoroTime(secs);
-                          }}
-                          className="bg-[#000] text-white"
-                          style={{ width: '100px', border: `1px solid ${neon}55`, padding: '10px 12px', borderRadius: '16px', fontSize: '24px', fontWeight: 900, outline: 'none', textAlign: 'center' }}
-                        />
-                        <button onClick={() => setIsEditingPomodoro(false)} className="bg-white text-black" style={{
-                          padding: '9px 20px', borderRadius: '999px', fontWeight: 700, fontSize: '13px',
-                          border: 'none', cursor: 'pointer', width: 'fit-content',
-                        }}>{t('save')}</button>
-                      </div>
+                      ) : (
+                        <button
+                          type="button"
+                          onClick={() => setIsEditingPomodoroTask(true)}
+                          className="text-[13px] text-white/45 hover:text-white/85 transition-colors cursor-pointer py-1 px-2 truncate max-w-full"
+                        >
+                          {activePomodoroTask.name || 'Add task'}
+                        </button>
+                      )}
+                    </div>
+
+                    {/* Minimal Duration Presets (Scales Sand Volume Live) */}
+                    <div className="mt-6 h-9 flex items-center justify-center">
+                      {isTimerRunning ? (
+                        <span className="font-mono text-[12px] text-white/35 tabular-nums">
+                          {Math.round(pomodoroInitialTime / 60)} min
+                        </span>
+                      ) : isEditingPomodoro ? (
+                        <div className="flex items-center gap-2">
+                          <input
+                            type="number"
+                            min={1}
+                            max={120}
+                            value={editMinutes}
+                            onChange={(e) => setEditMinutes(e.target.value)}
+                            onKeyDown={(e) => e.key === 'Enter' && handleApplyCustomMins()}
+                            autoFocus
+                            className="w-16 h-8 rounded-full bg-white/[0.06] border border-white/25 text-center font-mono text-[13px] text-white outline-none focus:border-white"
+                          />
+                          <button
+                            type="button"
+                            onClick={handleApplyCustomMins}
+                            className="h-8 px-3.5 rounded-full bg-white text-black text-[12px] font-medium cursor-pointer"
+                          >
+                            {t('save')}
+                          </button>
+                          <button
+                            type="button"
+                            onClick={() => setIsEditingPomodoro(false)}
+                            className="h-8 px-2 text-[12px] text-white/40 hover:text-white cursor-pointer"
+                          >
+                            Cancel
+                          </button>
+                        </div>
+                      ) : (
+                        <div className="flex items-center gap-1">
+                          {PRESETS.map((m) => {
+                            const isActive = Math.round(pomodoroInitialTime / 60) === m;
+                            return (
+                              <button
+                                key={m}
+                                type="button"
+                                onClick={() => {
+                                  haptic('light');
+                                  const secs = m * 60;
+                                  setPomodoroInitialTime(secs);
+                                  setPomodoroTime(secs);
+                                  setEditMinutes(m);
+                                }}
+                                className={`h-8 px-2.5 rounded-full font-mono text-[12px] tabular-nums transition-colors cursor-pointer ${
+                                  isActive
+                                    ? 'bg-white text-black font-medium'
+                                    : 'text-white/40 hover:text-white'
+                                }`}
+                              >
+                                {m}
+                              </button>
+                            );
+                          })}
+                          <button
+                            type="button"
+                            onClick={() => {
+                              setEditMinutes(Math.round(pomodoroInitialTime / 60));
+                              setIsEditingPomodoro(true);
+                            }}
+                            title="Custom minutes"
+                            aria-label="Custom minutes"
+                            className="h-8 px-2.5 rounded-full font-mono text-[12px] text-white/35 hover:text-white transition-colors cursor-pointer"
+                          >
+                            +
+                          </button>
+                        </div>
+                      )}
+                    </div>
+
+                    {/* Primary Controls — Physical Flip + Start/Pause */}
+                    <div className="mt-6 flex items-center gap-3">
+                      <button
+                        type="button"
+                        onClick={() => handleFlipPomodoro(false)}
+                        aria-label="Flip hourglass"
+                        title="Flip"
+                        className="w-12 h-12 rounded-full border border-white/[0.16] hover:border-white/40 text-white/70 hover:text-white flex items-center justify-center transition-colors active:scale-95 cursor-pointer"
+                      >
+                        <RotateCcw size={16} strokeWidth={1.6} />
+                      </button>
+
+                      <button
+                        type="button"
+                        onClick={handleTogglePomodoro}
+                        className={`h-12 px-10 rounded-full text-[14px] font-medium flex items-center justify-center gap-2 transition-colors active:scale-[0.98] cursor-pointer ${
+                          isTimerRunning
+                            ? 'border border-white/25 bg-transparent text-white hover:bg-white/[0.08]'
+                            : 'bg-white text-black hover:bg-white/90'
+                        }`}
+                      >
+                        {isTimerRunning ? (
+                          <>
+                            <Pause size={15} strokeWidth={1.8} />
+                            <span>Pause</span>
+                          </>
+                        ) : (
+                          <>
+                            <Play size={15} strokeWidth={1.8} />
+                            <span>{isFinished ? 'Flip & start' : pomodoroTime < pomodoroInitialTime ? 'Resume' : t('start')}</span>
+                          </>
+                        )}
+                      </button>
+                    </div>
+                  </main>
+
+                  {/* Quiet Audio Mini Players Footer */}
+                  <footer className="pt-4 shrink-0 flex flex-wrap items-center justify-center gap-2.5 w-full">
+                    {!isPreview && (
+                      <SpotifyWidget lang={lang} theme={theme} themeColor="#FFFFFF" variant="compact" userId={user?.id} />
                     )}
-                  </div>
-
-                  {/* BOTTOM: SVG Ring */}
-                  <div style={{ position: 'relative', width: '180px', height: '180px', flexShrink: 0, display: 'flex', justifyContent: 'center', alignItems: 'center' }}>
-                    {/* Outer glow — subtle */}
-                    <div style={{
-                      position: 'absolute', inset: '-8px', borderRadius: '50%',
-                      background: `radial-gradient(circle, ${neon}10 0%, transparent 60%)`,
-                      pointerEvents: 'none',
-                    }} />
-                    <svg width="180" height="180" style={{ transform: 'rotate(-90deg)', position: 'absolute' }}>
-                      {/* Track */}
-                      <circle cx="90" cy="90" r={radius} fill="none" stroke="rgba(255,255,255,0.06)" strokeWidth="4" />
-                      {/* Progress */}
-                      <circle cx="90" cy="90" r={radius} fill="none"
-                        stroke={neon}
-                        strokeWidth="4"
-                        strokeLinecap="round"
-                        strokeDasharray={circ}
-                        strokeDashoffset={dashOffset}
-                        style={{ transition: 'stroke-dashoffset 0.9s linear', filter: `drop-shadow(0 0 3px ${neon}88)` }}
-                      />
-                    </svg>
-
-                    {/* Center button */}
-                    <button
-                      onClick={() => setIsTimerRunning(r => !r)}
-                      style={{
-                        position: 'relative',
-                        width: '72px', height: '72px', borderRadius: '50%',
-                        background: isTimerRunning ? '#1a1a1a' : neon,
-                        border: 'none', color: isTimerRunning ? neon : '#000', cursor: 'pointer',
-                        display: 'flex', alignItems: 'center', justifyContent: 'center',
-                        boxShadow: isTimerRunning ? `inset 0 0 10px rgba(0,0,0,0.5)` : `0 0 20px ${neon}88`,
-                        transition: 'all 0.3s ease',
-                      }}
-                    >
-                      {isTimerRunning ? <Pause size={32} fill="currentColor" /> : <Play size={32} fill="currentColor" style={{ marginLeft: '4px' }} />}
-                    </button>
-                  </div>
-                </div>
-
-                {/* Today focus time badge */}
-                <div style={{ marginTop: '24px', fontSize: '13px', color: 'rgba(255,255,255,0.4)', fontWeight: 600, letterSpacing: '0.06em' }}>
-                  Today&apos;s focus: <span style={{ color: neon }}>{Math.floor((focusTimeData[getFormatDateStr(new Date())] || 0) / 60)} min</span>
-                </div>
-
-                {/* Audio Mini Players in Pomodoro (Spotify & Ambient Sounds) */}
-                <div className="mt-5 flex flex-wrap items-center justify-center gap-2.5 w-full">
-                  {!isPreview && (
-                    <SpotifyWidget lang={lang} theme={theme} themeColor={neon} variant="compact" userId={user?.id} />
-                  )}
-                  <AmbientSoundWidget lang={lang} theme={theme} themeColor={neon} variant="compact" onOpenModal={() => pushNav('ambient')} />
+                    <AmbientSoundWidget lang={lang} theme={theme} themeColor="#FFFFFF" variant="compact" onOpenModal={() => pushNav('ambient')} />
+                  </footer>
                 </div>
               </div>
-
-              {/* Bottom Done Action */}
-              <div className="w-full pt-4 pb-6">
-                <button 
-                  onClick={() => popNav()} 
-                  className="w-full py-4 rounded-2xl font-black text-sm tracking-wide transition-all duration-200 active:scale-[0.98] bg-white/10 hover:bg-white/20 text-white border border-white/10"
-                >
-                  {'Close'}
-                </button>
-              </div>
-            </div>
-          </div>
-        );
+            );
           })(),
           document.body
         )}
@@ -10539,13 +10201,8 @@ function AppContent({ isPreview = false }) {
 
                   {/* Widgets List */}
                   <div className="flex flex-col gap-3 pb-8">
-                    {widgetsConfig.filter(w => !isPreview || w.id !== 'spotify').map((widget, index) => {
+                    {widgetsConfig.filter(w => w.id !== 'flow' && (!isPreview || w.id !== 'spotify')).map((widget, index) => {
                       const meta = {
-                        flow: {
-                          icon: <Zap size={18} strokeWidth={2.4} />,
-                          name: 'Deep Flow',
-                          desc: 'Open-ended study stopwatch'
-                        },
                         pomodoro: {
                           icon: <Timer size={18} strokeWidth={2.4} />,
                           name: 'Pomodoro Focus',
@@ -11585,84 +11242,6 @@ function AppContent({ isPreview = false }) {
 
         </motion.div>
 
-        {/* --- DEEP FLOW 4-HOUR CHECK-IN PROMPT ("Are you still here?") --- */}
-        {flowCheckInPrompt && (
-          <div className="fixed top-6 left-1/2 -translate-x-1/2 z-[10002] w-[calc(100vw-2rem)] max-w-sm bg-[#141416]/95 border border-white/20 backdrop-blur-2xl rounded-2xl p-4 shadow-2xl shadow-black text-white animate-in fade-in slide-in-from-top-3 select-none">
-            <div className="flex items-start justify-between gap-3">
-              <div>
-                <p className="text-sm font-bold tracking-tight">
-                  Are you still here?
-                </p>
-                <p className="text-xs text-white/60 mt-0.5 leading-relaxed">
-                  Deep Flow has been running for 4 hours. Session will auto-close soon.
-                </p>
-              </div>
-              <span className="font-mono text-xs font-bold tabular-nums px-2 py-1 rounded-lg bg-white/10 text-white shrink-0">
-                {String(Math.floor(flowCheckInPrompt.remainingSec / 60)).padStart(2, '0')}:
-                {String(flowCheckInPrompt.remainingSec % 60).padStart(2, '0')}
-              </span>
-            </div>
-            <div className="flex items-center gap-2 mt-3">
-              <button
-                type="button"
-                onClick={handleConfirmFlowCheckIn}
-                className="flex-1 py-2 px-3 rounded-xl bg-white text-black text-xs font-bold hover:bg-white/90 active:scale-[0.98] transition-all cursor-pointer"
-              >
-                Yes, keep going
-              </button>
-              <button
-                type="button"
-                onClick={handleResetFlow}
-                className="py-2 px-3 rounded-xl bg-white/10 hover:bg-white/15 text-white/80 text-xs font-semibold active:scale-[0.98] transition-all cursor-pointer"
-              >
-                End
-              </button>
-            </div>
-          </div>
-        )}
-
-        {/* --- DEEP FLOW SUBTLE SCREEN DIM --- */}
-        {isFlowRunning && !isDeepFlowOpen && (
-          <div className="fixed inset-0 z-[9998] bg-black/45 pointer-events-none transition-opacity duration-300" />
-        )}
-
-        {/* --- DEEP FLOW ACTIVE FLOATING MINI PILL (APPLE DYNAMIC ISLAND STYLE) --- */}
-        {(isFlowRunning || flowSeconds > 0) && !isDeepFlowOpen && (
-          <div 
-            onClick={() => navTo('flow')}
-            className="fixed bottom-[calc(env(safe-area-inset-bottom,0px)+5.4rem)] sm:bottom-[5.5rem] left-1/2 -translate-x-1/2 z-[9999] bg-[#0c0c0e]/95 border border-white/20 backdrop-blur-2xl px-3.5 py-2.5 rounded-full flex items-center gap-2.5 shadow-2xl shadow-black cursor-pointer hover:border-white/40 transition-all active:scale-95 select-none animate-in fade-in slide-in-from-bottom-2 max-w-[calc(100vw-2rem)]"
-          >
-            <div className="flex items-center gap-1.5 shrink-0">
-              <span className={`w-2 h-2 rounded-full shrink-0 ${isFlowRunning ? 'bg-white animate-pulse' : 'bg-white/30'}`} />
-              <span className="font-mono text-[10px] uppercase font-bold tracking-wider text-white/60 whitespace-nowrap">
-                {flowSeconds >= 90 * 60 ? 'DEEP WORK' : flowSeconds >= 45 * 60 ? 'HYPERFLOW' : flowSeconds >= 15 * 60 ? 'FOCUS' : 'ONSET'}
-              </span>
-            </div>
-            <div className="h-3.5 w-px bg-white/10" />
-            <div className="font-mono text-xs font-black text-white tabular-nums tracking-wide">
-              {Math.floor(flowSeconds / 3600) > 0 
-                ? `${Math.floor(flowSeconds / 3600)}:${String(Math.floor((flowSeconds % 3600) / 60)).padStart(2, '0')}:${String(flowSeconds % 60).padStart(2, '0')}`
-                : `${String(Math.floor(flowSeconds / 60)).padStart(2, '0')}:${String(flowSeconds % 60).padStart(2, '0')}`}
-            </div>
-            {flowTaskName && (
-              <>
-                <div className="h-3.5 w-px bg-white/10" />
-                <span className="text-xs text-white/70 max-w-[110px] truncate font-medium">{flowTaskName}</span>
-              </>
-            )}
-            <button
-              onClick={(e) => {
-                e.stopPropagation();
-                handleToggleFlow();
-              }}
-              className="w-6 h-6 rounded-full bg-white/10 hover:bg-white/20 flex items-center justify-center text-white transition-all ml-0.5 cursor-pointer"
-              title={isFlowRunning ? 'Pause' : 'Resume'}
-            >
-              {isFlowRunning ? <Pause size={10} fill="currentColor" /> : <Play size={10} fill="currentColor" className="ml-0.5" />}
-            </button>
-          </div>
-        )}
-
         {/* --- FLOATING NAV --- */}
         <div className="fixed bottom-0 left-0 w-full flex justify-center pt-3 bg-gradient-to-t from-black via-black/80 to-transparent pointer-events-none z-[10000] pb-[calc(env(safe-area-inset-bottom,0px)+1rem)] sm:pb-6">
           <div className="w-full max-w-[428px] md:max-w-2xl lg:max-w-3xl px-6 flex justify-between items-center pointer-events-auto">
@@ -11699,7 +11278,7 @@ function AppContent({ isPreview = false }) {
                     setIsSettingsMenuOpen(false);
                   }} 
                   className={`w-11 h-11 rounded-full flex items-center justify-center transition-all duration-200 active:scale-90 ${
-                    isFocusMenuOpen || isPomodoroOpen || isFlightFocusOpen || isDeepFlowOpen || isAmbientModalOpen
+                    isFocusMenuOpen || isPomodoroOpen || isFlightFocusOpen || isAmbientModalOpen
                       ? 'bg-white/20 text-white shadow-sm' 
                       : 'hover:bg-white/10 text-white/50 hover:text-white'
                   }`}
@@ -11743,13 +11322,6 @@ function AppContent({ isPreview = false }) {
                             desc: 'Live radar & boarding pass',
                             icon: PlaneTakeoff,
                             active: isFlightTimerRunning,
-                          },
-                          {
-                            id: 'flow',
-                            title: 'Deep Flow',
-                            desc: 'Count-up study session',
-                            icon: Zap,
-                            active: isFlowRunning,
                           },
                         ].map((item) => {
                           const IconComp = item.icon;
