@@ -1,12 +1,14 @@
 import { requireMe } from '@/lib/friends';
 import {
-  getDominoRoom,
+  resolveDominoRoomForUser,
   isRoomParticipant,
   sanitizeDominoRoom,
   subscribeDominoRoom,
 } from '@/lib/dominoBus';
 
 export const dynamic = 'force-dynamic';
+
+const GUEST_ID_RE = /^guest_[a-zA-Z0-9_-]{6,32}$/;
 
 export async function GET(req) {
   const { searchParams } = new URL(req.url);
@@ -19,7 +21,11 @@ export async function GET(req) {
   }
 
   const me = await requireMe(authReq);
-  if (!me) {
+  const rawGuestId = searchParams.get('guestId') || '';
+  const isGuest = !me && GUEST_ID_RE.test(rawGuestId);
+  const actorId = me?.id || (isGuest ? rawGuestId : null);
+
+  if (!actorId) {
     return new Response('Unauthorized', { status: 401 });
   }
 
@@ -28,10 +34,11 @@ export async function GET(req) {
     return new Response('Missing roomId', { status: 400 });
   }
 
-  const initialRoom = getDominoRoom(roomId);
-  if (!initialRoom || !isRoomParticipant(initialRoom, me.id)) {
+  const initialRoom = resolveDominoRoomForUser(roomId, actorId);
+  if (!initialRoom || !isRoomParticipant(initialRoom, actorId) || (isGuest && !initialRoom.isCodeRoom)) {
     return new Response('Forbidden', { status: 403 });
   }
+  const activeRoomId = initialRoom.id;
 
   const encoder = new TextEncoder();
   let unsubscribe = null;
@@ -52,7 +59,7 @@ export async function GET(req) {
 
       const sendEvent = (room) => {
         try {
-          const state = sanitizeDominoRoom(room, me.id);
+          const state = sanitizeDominoRoom(room, actorId);
           if (!state) return;
           controller.enqueue(encoder.encode(`data: ${JSON.stringify({ state })}\n\n`));
         } catch {
@@ -69,7 +76,7 @@ export async function GET(req) {
 
       sendEvent(initialRoom);
 
-      unsubscribe = subscribeDominoRoom(roomId, (updatedRoom) => {
+      unsubscribe = subscribeDominoRoom(activeRoomId, (updatedRoom) => {
         sendEvent(updatedRoom);
       });
 

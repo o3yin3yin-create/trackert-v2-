@@ -3,15 +3,19 @@ import { json, requireMe, normUsername, OPTIONS } from '@/lib/friends';
 import { rateLimit, getClientIp } from '@/lib/rateLimit';
 import { sendPush } from '@/lib/push';
 import {
+  createDominoCodeRoom,
   createDominoRoom,
   drawDominoTile,
+  findActiveDominoRoomForUser,
   getDominoRoom,
   isRoomParticipant,
   joinDominoRoom,
+  joinDominoRoomByCode,
   leaveDominoRoom,
   passDominoTurn,
   playDominoTile,
   requestDominoRematch,
+  resolveDominoRoomForUser,
   sanitizeDominoRoom,
   sendDominoReaction,
   startDominoRoom,
@@ -20,20 +24,67 @@ import {
 export { OPTIONS };
 export const dynamic = 'force-dynamic';
 
-export async function GET(req) {
+const GUEST_ID_RE = /^guest_[a-zA-Z0-9_-]{6,32}$/;
+
+async function resolveActor(req, body = null) {
   const me = await requireMe(req);
-  if (!me) return json({ error: 'unauthorized' }, 401, req);
+  if (me) {
+    return {
+      ...me,
+      isGuest: false,
+    };
+  }
+  const { searchParams } = new URL(req.url);
+  const rawGuestId =
+    body?.guestId || searchParams.get('guestId') || req.headers.get('x-domino-guest-id') || '';
+  const guestId = String(rawGuestId).trim();
+  if (!GUEST_ID_RE.test(guestId)) return null;
+
+  const rawName =
+    body?.guestName || searchParams.get('guestName') || req.headers.get('x-domino-guest-name') || '';
+  const cleanName = String(rawName).trim().slice(0, 18);
+
+  return {
+    id: guestId,
+    username: 'guest',
+    name: cleanName || '',
+    avatar: 'user',
+    isGuest: true,
+  };
+}
+
+export async function GET(req) {
+  const actor = await resolveActor(req);
+  if (!actor) return json({ error: 'unauthorized' }, 401, req);
 
   const { searchParams } = new URL(req.url);
+  if (searchParams.get('active') === '1') {
+    if (actor.isGuest) return json({ state: null }, 200, req);
+    const activeRoom = findActiveDominoRoomForUser(actor.id);
+    if (!activeRoom) return json({ state: null }, 200, req);
+    return json({ roomId: activeRoom.id, state: sanitizeDominoRoom(activeRoom, actor.id) }, 200, req);
+  }
+
   const roomId = searchParams.get('roomId');
   if (!roomId) return json({ error: 'missing_room_id' }, 400, req);
 
-  const room = getDominoRoom(roomId);
-  if (!room || !isRoomParticipant(room, me.id)) {
+  const room = resolveDominoRoomForUser(roomId, actor.id);
+  if (!room || !isRoomParticipant(room, actor.id)) {
     return json({ error: 'room_not_found' }, 404, req);
   }
+  if (actor.isGuest && !room.isCodeRoom) {
+    return json({ error: 'unauthorized' }, 401, req);
+  }
 
-  return json({ state: sanitizeDominoRoom(room, me.id) }, 200, req);
+  return json(
+    {
+      roomId: room.id,
+      redirected: room.id !== roomId,
+      state: sanitizeDominoRoom(room, actor.id),
+    },
+    200,
+    req
+  );
 }
 
 export async function POST(req) {
@@ -42,14 +93,56 @@ export async function POST(req) {
     return json({ error: 'too_many_requests' }, 429, req);
   }
 
-  const me = await requireMe(req);
-  if (!me) return json({ error: 'unauthorized' }, 401, req);
-
   try {
     const body = await req.json().catch(() => ({}));
     const action = body?.action;
+    const actor = await resolveActor(req, body);
+    if (!actor) return json({ error: 'unauthorized' }, 401, req);
+
+    if (action === 'create_code') {
+      if (!(await rateLimit(`domino-code-create:${actor.id}`, 15, 60_000))) {
+        return json({ error: 'too_many_requests' }, 429, req);
+      }
+      const scoringMode = body?.scoringMode === 'rounds5' ? 'rounds5' : 'points101';
+      const openHand = Boolean(body?.openHand);
+      const room = createDominoCodeRoom(
+        {
+          ...actor,
+          name: actor.name || (actor.isGuest ? 'Host' : actor.username || 'Host'),
+        },
+        { scoringMode, openHand }
+      );
+      return json(
+        {
+          roomId: room.id,
+          joinCode: room.joinCode,
+          state: sanitizeDominoRoom(room, actor.id),
+        },
+        200,
+        req
+      );
+    }
+
+    if (action === 'join_code') {
+      const result = joinDominoRoomByCode(body?.code, actor);
+      if (result.error) {
+        const status = result.error === 'invalid_code' ? 404 : 400;
+        return json({ error: result.error }, status, req);
+      }
+      return json(
+        {
+          roomId: result.room.id,
+          joinCode: result.room.joinCode,
+          state: sanitizeDominoRoom(result.room, actor.id),
+        },
+        200,
+        req
+      );
+    }
 
     if (action === 'create') {
+      if (actor.isGuest) return json({ error: 'unauthorized' }, 401, req);
+      const me = actor;
       if (!(await rateLimit(`domino-create:${me.id}`, 10, 60_000))) {
         return json({ error: 'too_many_requests' }, 429, req);
       }
@@ -77,7 +170,6 @@ export async function POST(req) {
         return json({ error: 'user_not_found' }, 404, req);
       }
 
-      // Verify friendship for each target
       const friendships = await prisma.friendship.findMany({
         where: {
           status: 'accepted',
@@ -99,48 +191,54 @@ export async function POST(req) {
         return json({ error: 'not_friends' }, 403, req);
       }
 
-      const room = createDominoRoom(me, verifiedTargets);
+      const scoringMode = body?.scoringMode === 'rounds5' ? 'rounds5' : 'points101';
+      const openHand = Boolean(body?.openHand);
+
+      const room = createDominoRoom(me, verifiedTargets, { scoringMode, openHand });
       const senderDisplay = me.name || me.username || 'A friend';
+      const modeTag = `${room.scoringMode === 'rounds5' ? '5 Rounds' : '101 pts'}${room.openHand ? ' · Open Hand' : ''}`;
 
-      await Promise.all(
-        verifiedTargets.map(async (targetUser) => {
-          const notifItem = {
-            id: `notif_${Date.now()}_${Math.random().toString(36).substring(2, 7)}`,
-            type: 'domino_invite',
-            roomId: room.id,
-            fromUsername: me.username || 'friend',
-            fromName: senderDisplay,
-            fromAvatar: me.avatar || 'user',
-            createdAt: Date.now(),
-            read: false,
-          };
+      // Only send fresh invites if the room is still waiting for guests
+      if (room.status === 'waiting') {
+        await Promise.all(
+          verifiedTargets.map(async (targetUser) => {
+            const notifItem = {
+              id: `notif_${Date.now()}_${Math.random().toString(36).substring(2, 7)}`,
+              type: 'domino_invite',
+              roomId: room.id,
+              fromUsername: me.username || 'friend',
+              fromName: senderDisplay,
+              fromAvatar: me.avatar || 'user',
+              createdAt: Date.now(),
+              read: false,
+            };
 
-          const existingNotifs = Array.isArray(targetUser.notifications) ? targetUser.notifications : [];
-          const filteredExisting = existingNotifs.filter(
-            (n) =>
-              !(
-                n.type === 'domino_invite' &&
-                (n.fromUsername || '').toLowerCase() === (me.username || '').toLowerCase()
-              )
-          );
-          const updatedNotifs = [notifItem, ...filteredExisting].slice(0, 30);
+            const existingNotifs = Array.isArray(targetUser.notifications) ? targetUser.notifications : [];
+            const filteredExisting = existingNotifs.filter(
+              (n) =>
+                !(
+                  n.type === 'domino_invite' &&
+                  (n.fromUsername || '').toLowerCase() === (me.username || '').toLowerCase()
+                )
+            );
+            const updatedNotifs = [notifItem, ...filteredExisting].slice(0, 30);
 
-          await prisma.user
-            .update({
-              where: { id: targetUser.id },
-              data: { notifications: updatedNotifs },
-            })
-            .catch(() => {});
+            await prisma.user
+              .update({
+                where: { id: targetUser.id },
+                data: { notifications: updatedNotifs },
+              })
+              .catch(() => {});
 
-          // Fire-and-forget push so slow push endpoints never time out the HTTP response
-          sendPush(targetUser.id, {
-            title: 'bokra',
-            body: `${senderDisplay} invited you to a secret Dominoes match`,
-            url: `/?domino=${encodeURIComponent(room.id)}`,
-            tag: `domino:${me.id}`,
-          }).catch(() => {});
-        })
-      );
+            sendPush(targetUser.id, {
+              title: 'bokra',
+              body: `${senderDisplay} invited you to Dominoes (${modeTag})`,
+              url: `/?domino=${encodeURIComponent(room.id)}`,
+              tag: `domino:${me.id}`,
+            }).catch(() => {});
+          })
+        );
+      }
 
       return json({ roomId: room.id, state: sanitizeDominoRoom(room, me.id) }, 200, req);
     }
@@ -148,50 +246,65 @@ export async function POST(req) {
     const roomId = body?.roomId;
     if (!roomId) return json({ error: 'missing_room_id' }, 400, req);
 
+    if (actor.isGuest) {
+      const targetRoom = getDominoRoom(roomId) || resolveDominoRoomForUser(roomId, actor.id);
+      if (!targetRoom || !targetRoom.isCodeRoom || !isRoomParticipant(targetRoom, actor.id)) {
+        return json({ error: 'unauthorized' }, 401, req);
+      }
+    }
+
     if (action === 'join') {
-      const room = joinDominoRoom(roomId, me.id);
+      const room = joinDominoRoom(roomId, actor.id);
       if (!room) return json({ error: 'room_not_found' }, 404, req);
-      return json({ state: sanitizeDominoRoom(room, me.id) }, 200, req);
+      return json(
+        {
+          roomId: room.id,
+          redirected: room.id !== roomId,
+          state: sanitizeDominoRoom(room, actor.id),
+        },
+        200,
+        req
+      );
     }
 
     if (action === 'start') {
-      const result = startDominoRoom(roomId, me.id);
+      const result = startDominoRoom(roomId, actor.id);
       if (result.error) return json({ error: result.error }, 400, req);
-      return json({ state: sanitizeDominoRoom(result.room, me.id) }, 200, req);
+      return json({ state: sanitizeDominoRoom(result.room, actor.id) }, 200, req);
     }
 
     if (action === 'play') {
-      const result = playDominoTile(roomId, me.id, Number(body?.tileIndex), body?.side);
+      const result = playDominoTile(roomId, actor.id, Number(body?.tileIndex), body?.side);
       if (result.error) return json({ error: result.error }, 400, req);
-      return json({ state: sanitizeDominoRoom(result.room, me.id) }, 200, req);
+      return json({ state: sanitizeDominoRoom(result.room, actor.id) }, 200, req);
     }
 
     if (action === 'draw') {
-      const result = drawDominoTile(roomId, me.id);
+      const result = drawDominoTile(roomId, actor.id);
       if (result.error) return json({ error: result.error }, 400, req);
-      return json({ state: sanitizeDominoRoom(result.room, me.id) }, 200, req);
+      return json({ state: sanitizeDominoRoom(result.room, actor.id) }, 200, req);
     }
 
     if (action === 'pass') {
-      const result = passDominoTurn(roomId, me.id);
+      const result = passDominoTurn(roomId, actor.id);
       if (result.error) return json({ error: result.error }, 400, req);
-      return json({ state: sanitizeDominoRoom(result.room, me.id) }, 200, req);
+      return json({ state: sanitizeDominoRoom(result.room, actor.id) }, 200, req);
     }
 
     if (action === 'rematch') {
-      const result = requestDominoRematch(roomId, me.id);
+      const result = requestDominoRematch(roomId, actor.id, Boolean(body?.resetScores));
       if (result.error) return json({ error: result.error }, 400, req);
-      return json({ state: sanitizeDominoRoom(result.room, me.id) }, 200, req);
+      return json({ state: sanitizeDominoRoom(result.room, actor.id) }, 200, req);
     }
 
     if (action === 'react') {
-      const result = sendDominoReaction(roomId, me.id, body?.emoji);
+      const result = sendDominoReaction(roomId, actor.id, body?.emoji);
       if (result.error) return json({ error: result.error }, 400, req);
-      return json({ state: sanitizeDominoRoom(result.room, me.id) }, 200, req);
+      return json({ state: sanitizeDominoRoom(result.room, actor.id) }, 200, req);
     }
 
     if (action === 'leave') {
-      leaveDominoRoom(roomId, me.id);
+      leaveDominoRoom(roomId, actor.id);
       return json({ success: true }, 200, req);
     }
 

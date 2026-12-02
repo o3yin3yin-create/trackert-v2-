@@ -7,35 +7,60 @@ import {
   Send,
   Loader2,
   Smile,
-  Wifi,
+  Hash,
   QrCode,
   Copy,
   Check,
   Bot,
   Users,
   ChevronLeft,
+  Eye,
+  EyeOff,
+  RotateCcw,
 } from 'lucide-react';
 import QRCode from 'qrcode';
 import { apiFetch, getApiBaseUrl } from '@/lib/api';
 import AvatarIcon from '@/components/AvatarIcon';
 import LocalQrScanner from '@/components/LocalQrScanner';
-import {
-  applyLocalAction,
-  createLocalHostPeer,
-  createLocalJoinPeer,
-  createLocalRoomState,
-  sanitizeLocalRoom,
-} from '@/lib/localDominoP2P';
+
+function getDominoGuestId() {
+  if (typeof window === 'undefined') return 'guest_server01';
+  try {
+    let id = sessionStorage.getItem('bokra_domino_guest_id');
+    if (!id || !/^guest_[a-zA-Z0-9_-]{6,32}$/.test(id)) {
+      id = `guest_${Math.random().toString(36).slice(2, 12)}${Date.now().toString(36).slice(-4)}`;
+      sessionStorage.setItem('bokra_domino_guest_id', id);
+    }
+    return id;
+  } catch (_) {
+    return `guest_${Math.random().toString(36).slice(2, 14)}`;
+  }
+}
+
+function extractFourDigitCode(raw) {
+  const str = String(raw || '').trim();
+  const urlMatch = str.match(/dominoCode=(\d{4})/i);
+  if (urlMatch) return urlMatch[1];
+  const digits = str.replace(/\D/g, '');
+  return digits.length === 4 ? digits : '';
+}
 
 const PV = [[], [4], [0, 8], [0, 4, 8], [0, 2, 6, 8], [0, 2, 4, 6, 8], [0, 2, 3, 5, 6, 8]];
 const PH = PV.slice();
 PH[6] = [0, 1, 2, 6, 7, 8];
 
-const DominoTile = React.memo(function DominoTile({ tile, horiz = false, animClass = '', animDelay = '', onClick }) {
+const DominoTile = React.memo(function DominoTile({
+  tile,
+  horiz = false,
+  animClass = '',
+  extraClass = '',
+  animDelay = '',
+  onClick,
+}) {
   const pips = horiz ? PH : PV;
   return (
     <div
-      className={`d2-tile${horiz ? ' h' : ''}${animClass ? ' ' + animClass : ''}`}
+      className={`d2-tile${horiz ? ' h' : ''}${animClass ? ' ' + animClass : ''}${extraClass ? ' ' + extraClass : ''}`}
       style={animDelay ? { animationDelay: animDelay } : undefined}
       onClick={onClick}
     >
@@ -319,14 +344,18 @@ export default function DominoesEasterEggModal({
   friends = [],
   isSignedIn = false,
   initialRoomId = null,
+  initialJoinCode = null,
 }) {
-  const isInvitedSession = Boolean(initialRoomId);
+  const isInvitedSession = Boolean(initialRoomId || initialJoinCode);
 
-  // Navigation screen: 'menu' | 'bot_setup' | 'friend_setup' | 'local_setup' | 'game'
-  const [screen, setScreen] = useState(initialRoomId ? 'game' : 'menu');
-  const [mode, setMode] = useState(initialRoomId ? 'friend' : 'bot'); // 'bot' | 'friend' | 'local'
+  // Navigation screen: 'menu' | 'bot_setup' | 'friend_setup' | 'code_setup' | 'game'
+  const [screen, setScreen] = useState(initialRoomId || initialJoinCode ? 'friend_setup' : 'menu');
+  const [mode, setMode] = useState(initialRoomId || initialJoinCode ? 'friend' : 'bot'); // 'bot' | 'friend'
   const [botDifficulty, setBotDifficulty] = useState('medium'); // 'easy' | 'medium' | 'hard'
+  const [scoringMode, setScoringMode] = useState('points101'); // 'points101' | 'rounds5'
+  const [openHand, setOpenHand] = useState(false); // "على المكشوف"
   const [exitPromptOpen, setExitPromptOpen] = useState(false);
+  const [turnPulse, setTurnPulse] = useState(false);
 
   // Offline Bot state
   const [score, setScore] = useState({ p: 0, c: 0 });
@@ -334,10 +363,11 @@ export default function DominoesEasterEggModal({
   const [S, setS] = useState(() => createBotRoundState(null));
   const [pending, setPending] = useState(null);
 
-  // Online friend state (2-4 players)
+  // Online & 4-Digit Room Code state (2-4 players)
   const [selectedFriends, setSelectedFriends] = useState([]);
   const [onlineRoomId, setOnlineRoomId] = useState(initialRoomId || null);
   const [onlineState, setOnlineState] = useState(null);
+  const [activeRoomCandidate, setActiveRoomCandidate] = useState(null);
   const [onlineError, setOnlineError] = useState('');
   const [invitingBusy, setInvitingBusy] = useState(false);
   const [joiningRoom, setJoiningRoom] = useState(false);
@@ -346,22 +376,28 @@ export default function DominoesEasterEggModal({
   const [floatingReaction, setFloatingReaction] = useState(null);
   const lastReactionIdRef = useRef(null);
   const sseConnectedRef = useRef(false);
+  const prevTurnActiveRef = useRef(false);
+  const prevRoundWonRef = useRef(false);
 
-  // Local Wi-Fi / Hotspot P2P state (2-4 players, 0 internet)
-  const [localStep, setLocalStep] = useState('idle'); // 'idle' | 'host_wait' | 'join_scan' | 'join_wait' | 'connected'
-  const [localRole, setLocalRole] = useState(null); // 'host' | 'guest1' | 'guest2' | 'guest3'
-  const [localConnectedIds, setLocalConnectedIds] = useState(['host']);
-  const [localQrDataUrl, setLocalQrDataUrl] = useState('');
-  const [localSignalCode, setLocalSignalCode] = useState('');
-  const [localPasteInput, setLocalPasteInput] = useState('');
-  const [localScanning, setLocalScanning] = useState(false);
-  const [localCopied, setLocalCopied] = useState(false);
-  const [localBusy, setLocalBusy] = useState(false);
-  const [localError, setLocalError] = useState('');
-  const localPeersRef = useRef({}); // roleId -> peer
-  const localPendingPeerRef = useRef(null); // { roleId, peer }
-  const localGuestPeerRef = useRef(null);
-  const localRoomRef = useRef(null);
+  // 4-Digit Room Code + single QR state
+  const [joinCodeInput, setJoinCodeInput] = useState('');
+  const [guestName, setGuestName] = useState(() => {
+    if (typeof window === 'undefined') return '';
+    try {
+      return localStorage.getItem('bokra_domino_guest_name') || '';
+    } catch (_) {
+      return '';
+    }
+  });
+  const [roomQrDataUrl, setRoomQrDataUrl] = useState('');
+  const [codeScanning, setCodeScanning] = useState(false);
+  const [codeCopied, setCodeCopied] = useState(false);
+  const [codeBusy, setCodeBusy] = useState(false);
+  const [codeError, setCodeError] = useState('');
+  const guestIdRef = useRef(null);
+  if (!guestIdRef.current && typeof window !== 'undefined') {
+    guestIdRef.current = getDominoGuestId();
+  }
 
   // Board & flight refs
   const boardRef = useRef(null);
@@ -377,11 +413,56 @@ export default function DominoesEasterEggModal({
   const activeRoomRef = useRef(null);
   const scoreRef = useRef(score);
   const lastWinnerRef = useRef(lastWinner);
+  const scoringModeRef = useRef(scoringMode);
+
+  const audioCtxRef = useRef(null);
+
+  const triggerHaptic = useCallback((pattern, tone = null) => {
+    try {
+      if (typeof navigator !== 'undefined' && typeof navigator.vibrate === 'function') {
+        navigator.vibrate(pattern);
+      }
+      if (tone && typeof window !== 'undefined') {
+        const AC = window.AudioContext || window.webkitAudioContext;
+        if (AC) {
+          if (!audioCtxRef.current) audioCtxRef.current = new AC();
+          const ctx = audioCtxRef.current;
+          if (ctx.state === 'suspended') ctx.resume().catch(() => {});
+          const now = ctx.currentTime;
+          const playBlip = (freq, startOffset, dur, vol) => {
+            const osc = ctx.createOscillator();
+            const gain = ctx.createGain();
+            osc.type = 'sine';
+            osc.frequency.setValueAtTime(freq, now + startOffset);
+            gain.gain.setValueAtTime(0.0001, now + startOffset);
+            gain.gain.linearRampToValueAtTime(vol, now + startOffset + 0.01);
+            gain.gain.exponentialRampToValueAtTime(0.0001, now + startOffset + dur);
+            osc.connect(gain);
+            gain.connect(ctx.destination);
+            osc.start(now + startOffset);
+            osc.stop(now + startOffset + dur + 0.01);
+          };
+          if (tone === 'turn') {
+            playBlip(580, 0, 0.065, 0.045);
+            playBlip(780, 0.075, 0.08, 0.05);
+          } else if (tone === 'win') {
+            playBlip(523, 0, 0.09, 0.05);
+            playBlip(659, 0.085, 0.09, 0.05);
+            playBlip(784, 0.17, 0.14, 0.06);
+          }
+        }
+      }
+    } catch (_) {}
+  }, []);
 
   useEffect(() => {
     scoreRef.current = score;
     lastWinnerRef.current = lastWinner;
   }, [score, lastWinner]);
+
+  useEffect(() => {
+    scoringModeRef.current = scoringMode;
+  }, [scoringMode]);
 
   useEffect(() => {
     activeRoomRef.current = onlineRoomId;
@@ -411,6 +492,15 @@ export default function DominoesEasterEggModal({
     }
   }, []);
 
+  const getActorPayload = useCallback(() => {
+    const gid = guestIdRef.current || getDominoGuestId();
+    guestIdRef.current = gid;
+    return {
+      guestId: gid,
+      ...(guestName.trim() ? { guestName: guestName.trim() } : {}),
+    };
+  }, [guestName]);
+
   const leaveActiveRoom = useCallback(
     async (roomIdToLeave) => {
       const targetId = roomIdToLeave || activeRoomRef.current;
@@ -419,45 +509,64 @@ export default function DominoesEasterEggModal({
       try {
         await apiFetch('/api/domino', {
           method: 'POST',
-          body: JSON.stringify({ action: 'leave', roomId: targetId }),
+          body: JSON.stringify({
+            action: 'leave',
+            roomId: targetId,
+            ...getActorPayload(),
+          }),
         });
       } catch (_) {}
     },
-    [closeSse]
+    [closeSse, getActorPayload]
   );
 
-  const closeLocalPeers = useCallback(() => {
-    Object.values(localPeersRef.current).forEach((p) => p?.close?.());
-    localPeersRef.current = {};
-    localPendingPeerRef.current?.peer?.close?.();
-    localPendingPeerRef.current = null;
-    localGuestPeerRef.current?.close?.();
-    localGuestPeerRef.current = null;
-    localRoomRef.current = null;
-    setLocalStep('idle');
-    setLocalRole(null);
-    setLocalConnectedIds(['host']);
-    setLocalQrDataUrl('');
-    setLocalSignalCode('');
-    setLocalPasteInput('');
-    setLocalScanning(false);
-    setLocalBusy(false);
-    setLocalError('');
-  }, []);
+  // Generate crisp single QR whenever waiting in a 4-digit Room Code lobby
+  useEffect(() => {
+    const code = onlineState?.joinCode;
+    if (!open || !code || onlineState?.status !== 'waiting') {
+      setRoomQrDataUrl('');
+      return;
+    }
+    let cancelled = false;
+    const qrUrl =
+      typeof window !== 'undefined'
+        ? `${window.location.origin}/?dominoCode=${code}`
+        : code;
+    QRCode.toDataURL(qrUrl, {
+      width: 220,
+      margin: 2,
+      errorCorrectionLevel: 'M',
+      color: { dark: '#000000', light: '#ffffff' },
+    })
+      .then((url) => {
+        if (!cancelled) setRoomQrDataUrl(url);
+      })
+      .catch(() => {});
+    return () => {
+      cancelled = true;
+    };
+  }, [open, onlineState?.joinCode, onlineState?.status]);
 
   // Reset on open/close
   useEffect(() => {
     if (!open) {
       if (botTimerRef.current) clearTimeout(botTimerRef.current);
       leaveActiveRoom();
-      closeLocalPeers();
       setOnlineRoomId(null);
       setOnlineState(null);
+      setActiveRoomCandidate(null);
       setOnlineError('');
+      setCodeError('');
+      setJoinCodeInput('');
+      setCodeScanning(false);
+      setRoomQrDataUrl('');
       setSelectedFriends([]);
       setPending(null);
       setOnlinePending(null);
       setExitPromptOpen(false);
+      setTurnPulse(false);
+      prevTurnActiveRef.current = false;
+      prevRoundWonRef.current = false;
       return;
     }
 
@@ -465,7 +574,20 @@ export default function DominoesEasterEggModal({
       setMode('friend');
       setScreen('friend_setup');
       setOnlineRoomId(initialRoomId);
+      setActiveRoomCandidate(null);
       setOnlineError('');
+      setCodeError('');
+      setPending(null);
+      setOnlinePending(null);
+      setExitPromptOpen(false);
+    } else if (initialJoinCode) {
+      setMode('friend');
+      setScreen('friend_setup');
+      setOnlineRoomId(null);
+      setOnlineState(null);
+      setActiveRoomCandidate(null);
+      setOnlineError('');
+      setCodeError('');
       setPending(null);
       setOnlinePending(null);
       setExitPromptOpen(false);
@@ -481,9 +603,38 @@ export default function DominoesEasterEggModal({
       setSelectedFriends([]);
       setOnlineRoomId(null);
       setOnlineState(null);
+      setActiveRoomCandidate(null);
       setOnlineError('');
+      setCodeError('');
+      setJoinCodeInput('');
+      setCodeScanning(false);
     }
-  }, [open, initialRoomId, leaveActiveRoom, closeLocalPeers]);
+  }, [open, initialRoomId, initialJoinCode, leaveActiveRoom]);
+
+  // Check for an already-active online room (e.g. friend accepted an earlier invite)
+  useEffect(() => {
+    if (!open || screen !== 'friend_setup' || !isSignedIn || onlineRoomId) {
+      setActiveRoomCandidate(null);
+      return;
+    }
+    let cancelled = false;
+    apiFetch('/api/domino?active=1')
+      .then((res) => (res.ok ? res.json() : null))
+      .then((data) => {
+        if (cancelled) return;
+        if (data?.roomId && data?.state && (data.state.status === 'waiting' || data.state.status === 'playing')) {
+          setActiveRoomCandidate({ roomId: data.roomId, state: data.state });
+        } else {
+          setActiveRoomCandidate(null);
+        }
+      })
+      .catch(() => {
+        if (!cancelled) setActiveRoomCandidate(null);
+      });
+    return () => {
+      cancelled = true;
+    };
+  }, [open, screen, isSignedIn, onlineRoomId]);
 
   // Connect SSE for online friend mode
   useEffect(() => {
@@ -493,13 +644,35 @@ export default function DominoesEasterEggModal({
     }
 
     let cancelled = false;
+    const applyIncomingState = (nextState, resolvedRoomId = null) => {
+      if (!nextState) return false;
+      // Seamless auto-redirect if this invite/room was superseded by a newer room from the host
+      const redirectId =
+        nextState.supersededByRoomId ||
+        (resolvedRoomId && resolvedRoomId !== onlineRoomId ? resolvedRoomId : null) ||
+        (nextState.roomId && nextState.roomId !== onlineRoomId ? nextState.roomId : null);
+
+      if (redirectId && redirectId !== onlineRoomId) {
+        activeRoomRef.current = redirectId;
+        setOnlineRoomId(redirectId);
+        return true;
+      }
+
+      setOnlineState(nextState);
+      if (nextState.status === 'playing' || nextState.status === 'ended') {
+        setScreen('game');
+      }
+      return false;
+    };
+
     const connect = async () => {
+      const actor = getActorPayload();
       setJoiningRoom(true);
       setOnlineError('');
       try {
         const res = await apiFetch('/api/domino', {
           method: 'POST',
-          body: JSON.stringify({ action: 'join', roomId: onlineRoomId }),
+          body: JSON.stringify({ action: 'join', roomId: onlineRoomId, ...actor }),
         });
         const data = await res.json().catch(() => ({}));
         if (cancelled) return;
@@ -513,9 +686,10 @@ export default function DominoesEasterEggModal({
           return;
         }
         if (data?.state) {
-          setOnlineState(data.state);
-          if (data.state.status === 'playing' || data.state.status === 'ended') {
-            setScreen('game');
+          const redirected = applyIncomingState(data.state, data.roomId);
+          if (redirected) {
+            setJoiningRoom(false);
+            return;
           }
         }
       } catch (_) {
@@ -530,7 +704,7 @@ export default function DominoesEasterEggModal({
         typeof window !== 'undefined' ? localStorage.getItem('bokra_desktop_token') : null;
       const streamUrl = `${base}/api/domino/stream?roomId=${encodeURIComponent(onlineRoomId)}${
         token ? `&token=${encodeURIComponent(token)}` : ''
-      }`;
+      }&guestId=${encodeURIComponent(actor.guestId)}`;
       sseConnectedRef.current = false;
       try {
         const es = new EventSource(streamUrl, { withCredentials: true });
@@ -546,10 +720,7 @@ export default function DominoesEasterEggModal({
           try {
             const parsed = JSON.parse(ev.data);
             if (parsed?.state) {
-              setOnlineState(parsed.state);
-              if (parsed.state.status === 'playing' || parsed.state.status === 'ended') {
-                setScreen('game');
-              }
+              applyIncomingState(parsed.state, parsed.state.roomId);
             }
           } catch (_) {}
         };
@@ -564,14 +735,14 @@ export default function DominoesEasterEggModal({
       tick += 1;
       if (sseConnectedRef.current && tick % 5 !== 0) return;
       try {
-        const res = await apiFetch(`/api/domino?roomId=${encodeURIComponent(onlineRoomId)}`);
+        const actor = getActorPayload();
+        const res = await apiFetch(
+          `/api/domino?roomId=${encodeURIComponent(onlineRoomId)}&guestId=${encodeURIComponent(actor.guestId)}`
+        );
         if (res.ok) {
           const data = await res.json().catch(() => ({}));
           if (!cancelled && data?.state) {
-            setOnlineState(data.state);
-            if (data.state.status === 'playing' || data.state.status === 'ended') {
-              setScreen('game');
-            }
+            applyIncomingState(data.state, data.roomId);
           }
         }
       } catch (_) {}
@@ -583,7 +754,7 @@ export default function DominoesEasterEggModal({
       clearInterval(poll);
       closeSse();
     };
-  }, [open, mode, onlineRoomId, closeSse]);
+  }, [open, mode, onlineRoomId, closeSse, getActorPayload]);
 
   // Show incoming/outgoing reactions briefly
   useEffect(() => {
@@ -656,14 +827,18 @@ export default function DominoesEasterEggModal({
           }
 
           if (nextC.length === 0) {
-            const pts = sumHand(prev.p);
+            const isRounds = scoringModeRef.current === 'rounds5';
+            const target = isRounds ? 5 : 101;
+            const pts = isRounds ? 1 : sumHand(prev.p);
             const nextScore = { ...scoreRef.current, c: scoreRef.current.c + pts };
             setScore(nextScore);
             setLastWinner('c');
-            const isMatch = nextScore.p >= 100 || nextScore.c >= 100;
+            const isMatch = nextScore.p >= target || nextScore.c >= target;
             const msg = isMatch
               ? `${nextScore.p >= nextScore.c ? 'You win the match' : 'Opponent wins the match'} · ${nextScore.p} to ${nextScore.c}`
-              : `Opponent wins the round · +${pts}`;
+              : isRounds
+                ? 'Opponent wins the round'
+                : `Opponent wins the round · +${pts}`;
             return {
               ...prev,
               c: nextC,
@@ -705,6 +880,8 @@ export default function DominoesEasterEggModal({
 
         const nextPasses = prev.passes + 1;
         if (nextPasses >= 2) {
+          const isRounds = scoringModeRef.current === 'rounds5';
+          const target = isRounds ? 5 : 101;
           const a = sumHand(prev.p);
           const b = sumHand(prev.c);
           let who = null;
@@ -712,18 +889,20 @@ export default function DominoesEasterEggModal({
           let msg = 'Blocked — it\u2019s a draw, no points';
           if (a < b) {
             who = 'p';
-            pts = b - a;
-            msg = `Blocked — you win the round · +${pts}`;
+            pts = isRounds ? 1 : b - a;
+            msg = isRounds ? 'Blocked — you win the round' : `Blocked — you win the round · +${pts}`;
           } else if (a > b) {
             who = 'c';
-            pts = a - b;
-            msg = `Blocked — opponent wins the round · +${pts}`;
+            pts = isRounds ? 1 : a - b;
+            msg = isRounds
+              ? 'Blocked — opponent wins the round'
+              : `Blocked — opponent wins the round · +${pts}`;
           }
           const nextScore = { ...scoreRef.current };
           if (who) nextScore[who] += pts;
           setScore(nextScore);
           setLastWinner(who);
-          const isMatch = nextScore.p >= 100 || nextScore.c >= 100;
+          const isMatch = nextScore.p >= target || nextScore.c >= target;
           if (isMatch) {
             msg = `${nextScore.p >= nextScore.c ? 'You win the match' : 'Opponent wins the match'} · ${nextScore.p} to ${nextScore.c}`;
           }
@@ -770,6 +949,7 @@ export default function DominoesEasterEggModal({
     const fromRect = explicitRect || pendingTileRectRef.current || null;
     pendingTileRectRef.current = null;
     setPending(null);
+    triggerHaptic(14);
     setS((prev) => {
       const nextP = [...prev.p];
       const t = nextP.splice(i, 1)[0];
@@ -799,14 +979,18 @@ export default function DominoesEasterEggModal({
       }
 
       if (nextP.length === 0) {
-        const pts = sumHand(prev.c);
+        const isRounds = scoringModeRef.current === 'rounds5';
+        const target = isRounds ? 5 : 101;
+        const pts = isRounds ? 1 : sumHand(prev.c);
         const nextScore = { ...scoreRef.current, p: scoreRef.current.p + pts };
         setScore(nextScore);
         setLastWinner('p');
-        const isMatch = nextScore.p >= 100 || nextScore.c >= 100;
+        const isMatch = nextScore.p >= target || nextScore.c >= target;
         const msg = isMatch
           ? `${nextScore.p >= nextScore.c ? 'You win the match' : 'Opponent wins the match'} · ${nextScore.p} to ${nextScore.c}`
-          : `You win the round · +${pts}`;
+          : isRounds
+            ? 'You win the round'
+            : `You win the round · +${pts}`;
         return {
           ...prev,
           p: nextP,
@@ -831,7 +1015,7 @@ export default function DominoesEasterEggModal({
         msg: 'Opponent\u2019s turn',
       };
     });
-  }, []);
+  }, [triggerHaptic]);
 
   const clickBotTile = (i, e) => {
     if (S.over || S.turn !== 'p') return;
@@ -855,6 +1039,7 @@ export default function DominoesEasterEggModal({
 
   const botDraw = () => {
     if (S.turn !== 'p' || !S.pile.length) return;
+    triggerHaptic(12);
     setS((prev) => {
       if (!prev.pile.length) return prev;
       const nextPile = [...prev.pile];
@@ -866,9 +1051,12 @@ export default function DominoesEasterEggModal({
 
   const botPass = () => {
     setPending(null);
+    triggerHaptic(12);
     setS((prev) => {
       const nextPasses = prev.passes + 1;
       if (nextPasses >= 2) {
+        const isRounds = scoringModeRef.current === 'rounds5';
+        const target = isRounds ? 5 : 101;
         const a = sumHand(prev.p);
         const b = sumHand(prev.c);
         let who = null;
@@ -876,18 +1064,20 @@ export default function DominoesEasterEggModal({
         let msg = 'Blocked — it\u2019s a draw, no points';
         if (a < b) {
           who = 'p';
-          pts = b - a;
-          msg = `Blocked — you win the round · +${pts}`;
+          pts = isRounds ? 1 : b - a;
+          msg = isRounds ? 'Blocked — you win the round' : `Blocked — you win the round · +${pts}`;
         } else if (a > b) {
           who = 'c';
-          pts = a - b;
-          msg = `Blocked — opponent wins the round · +${pts}`;
+          pts = isRounds ? 1 : a - b;
+          msg = isRounds
+            ? 'Blocked — opponent wins the round'
+            : `Blocked — opponent wins the round · +${pts}`;
         }
         const nextScore = { ...scoreRef.current };
         if (who) nextScore[who] += pts;
         setScore(nextScore);
         setLastWinner(who);
-        const isMatch = nextScore.p >= 100 || nextScore.c >= 100;
+        const isMatch = nextScore.p >= target || nextScore.c >= target;
         if (isMatch) {
           msg = `${nextScore.p >= nextScore.c ? 'You win the match' : 'Opponent wins the match'} · ${nextScore.p} to ${nextScore.c}`;
         }
@@ -897,133 +1087,104 @@ export default function DominoesEasterEggModal({
     });
   };
 
-  // --- LOCAL P2P (2-4 players) ---
-  const broadcastLocalState = useCallback((room) => {
-    localRoomRef.current = room;
-    setOnlineState(sanitizeLocalRoom(room, 'host'));
-    Object.entries(localPeersRef.current).forEach(([roleId, peer]) => {
-      peer?.send?.({ type: 'state', state: sanitizeLocalRoom(room, roleId) });
-    });
-  }, []);
-
-  const prepareNextLocalHostOffer = async (existingConnectedCount = null) => {
-    const connectedCount =
-      existingConnectedCount !== null ? existingConnectedCount : localConnectedIds.length;
-    if (connectedCount >= 4) return;
-    const nextGuestNum = connectedCount; // 1 -> guest1, 2 -> guest2, 3 -> guest3
-    const nextRoleId = `guest${nextGuestNum}`;
-    setLocalBusy(true);
-    setLocalError('');
-    setLocalRole('host');
+  // --- 4-DIGIT ROOM CODE (2-4 players, works for guests & friends) ---
+  const handleCreateCodeRoom = async () => {
+    if (codeBusy) return;
+    setCodeBusy(true);
+    setCodeError('');
+    setOnlineError('');
     try {
-      const peer = await createLocalHostPeer({
-        onOpen: () => {
-          localPeersRef.current[nextRoleId] = peer;
-          localPendingPeerRef.current = null;
-          setLocalConnectedIds((prev) =>
-            prev.includes(nextRoleId) ? prev : [...prev, nextRoleId]
-          );
-          setLocalScanning(false);
-          setLocalPasteInput('');
-          setLocalQrDataUrl('');
-          setLocalSignalCode('');
-          setLocalStep('host_wait');
-        },
-        onMessage: (msg) => {
-          if (msg?.type === 'action' && localRoomRef.current) {
-            const updated = applyLocalAction(localRoomRef.current, nextRoleId, msg.payload);
-            broadcastLocalState(updated);
-          }
-        },
-        onClose: () => {
-          delete localPeersRef.current[nextRoleId];
-          setLocalConnectedIds((prev) => prev.filter((id) => id !== nextRoleId));
-        },
+      const res = await apiFetch('/api/domino', {
+        method: 'POST',
+        timeoutMs: 20000,
+        body: JSON.stringify({
+          action: 'create_code',
+          scoringMode,
+          openHand,
+          ...getActorPayload(),
+        }),
       });
-      localPendingPeerRef.current = { roleId: nextRoleId, peer };
-      setLocalSignalCode(peer.offerCode);
-      const qr = await QRCode.toDataURL(peer.offerCode, {
-        width: 220,
-        margin: 1,
-        color: { dark: '#000000', light: '#ffffff' },
-      });
-      setLocalQrDataUrl(qr);
-      setLocalStep('host_wait');
+      const data = await res.json().catch(() => ({}));
+      if (!res.ok) {
+        setCodeError(
+          data?.error === 'too_many_requests'
+            ? 'Please wait a moment and try again.'
+            : 'Could not create room.'
+        );
+        return;
+      }
+      setMode('friend');
+      setOnlineRoomId(data.roomId);
+      setOnlineState(data.state);
+      setScreen('friend_setup');
     } catch (_) {
-      setLocalError('Could not start local host.');
+      setCodeError('Connection error. Check your internet.');
     } finally {
-      setLocalBusy(false);
+      setCodeBusy(false);
     }
   };
 
-  const acceptLocalAnswer = async (code) => {
-    const pendingObj = localPendingPeerRef.current;
-    if (!pendingObj?.peer || !code?.trim()) return;
-    setLocalBusy(true);
-    setLocalError('');
-    try {
-      await pendingObj.peer.acceptAnswer(code.trim());
-    } catch (_) {
-      setLocalError('Invalid code — scan or paste the Answer code.');
-    } finally {
-      setLocalBusy(false);
-    }
-  };
+  const handleJoinCodeRoom = useCallback(
+    async (rawCode) => {
+      const code = extractFourDigitCode(rawCode);
+      if (code.length !== 4) {
+        setCodeError('Enter a 4-digit room code.');
+        return;
+      }
+      setCodeBusy(true);
+      setCodeError('');
+      setOnlineError('');
+      try {
+        const res = await apiFetch('/api/domino', {
+          method: 'POST',
+          timeoutMs: 20000,
+          body: JSON.stringify({
+            action: 'join_code',
+            code,
+            ...getActorPayload(),
+          }),
+        });
+        const data = await res.json().catch(() => ({}));
+        if (!res.ok) {
+          const msg =
+            data?.error === 'invalid_code'
+              ? 'Room not found — check the 4-digit code.'
+              : data?.error === 'already_started'
+                ? 'That match has already started.'
+                : data?.error === 'room_full'
+                  ? 'This room is full (4/4 players).'
+                  : 'Could not join room.';
+          setCodeError(msg);
+          if (initialJoinCode) setOnlineError(msg);
+          return;
+        }
+        setCodeScanning(false);
+        setJoinCodeInput('');
+        setMode('friend');
+        setOnlineRoomId(data.roomId);
+        setOnlineState(data.state);
+        setScreen(data.state?.status === 'playing' || data.state?.status === 'ended' ? 'game' : 'friend_setup');
+      } catch (_) {
+        setCodeError('Connection error. Check your internet.');
+      } finally {
+        setCodeBusy(false);
+      }
+    },
+    [getActorPayload, initialJoinCode]
+  );
 
-  const startLocalHostMatch = () => {
-    if (localConnectedIds.length < 2) return;
-    const fresh = createLocalRoomState(localConnectedIds);
-    broadcastLocalState(fresh);
-    setScreen('game');
-  };
+  // Auto-join if opened via /?dominoCode=XXXX QR scan
+  useEffect(() => {
+    if (!open || !initialJoinCode || onlineRoomId) return;
+    handleJoinCodeRoom(initialJoinCode);
+  }, [open, initialJoinCode, onlineRoomId, handleJoinCodeRoom]);
 
-  const connectLocalAsGuest = async (offerCode) => {
-    if (!offerCode?.trim()) return;
-    closeLocalPeers();
-    setLocalBusy(true);
-    setLocalError('');
-    setLocalRole('guest');
+  const copyJoinCode = async (codeToCopy) => {
+    if (!codeToCopy) return;
     try {
-      const peer = await createLocalJoinPeer(offerCode.trim(), {
-        onOpen: () => {
-          setLocalStep('connected');
-          setLocalScanning(false);
-        },
-        onMessage: (msg) => {
-          if (msg?.type === 'state' && msg.state) {
-            setOnlineState(msg.state);
-            setScreen('game');
-          }
-        },
-        onClose: () => {
-          setLocalError('Host disconnected.');
-          setLocalStep('idle');
-          setOnlineState(null);
-          setScreen('local_setup');
-        },
-      });
-      localGuestPeerRef.current = peer;
-      setLocalSignalCode(peer.answerCode);
-      const qr = await QRCode.toDataURL(peer.answerCode, {
-        width: 220,
-        margin: 1,
-        color: { dark: '#000000', light: '#ffffff' },
-      });
-      setLocalQrDataUrl(qr);
-      setLocalStep('join_wait');
-    } catch (_) {
-      setLocalError('Invalid host code — try scanning again.');
-    } finally {
-      setLocalBusy(false);
-    }
-  };
-
-  const copyLocalCode = async () => {
-    if (!localSignalCode) return;
-    try {
-      await navigator.clipboard.writeText(localSignalCode);
-      setLocalCopied(true);
-      setTimeout(() => setLocalCopied(false), 1800);
+      await navigator.clipboard.writeText(String(codeToCopy));
+      setCodeCopied(true);
+      setTimeout(() => setCodeCopied(false), 1800);
     } catch (_) {}
   };
 
@@ -1044,7 +1205,12 @@ export default function DominoesEasterEggModal({
       const res = await apiFetch('/api/domino', {
         method: 'POST',
         timeoutMs: 25000,
-        body: JSON.stringify({ action: 'create', targetUsernames: selectedFriends }),
+        body: JSON.stringify({
+          action: 'create',
+          targetUsernames: selectedFriends,
+          scoringMode,
+          openHand,
+        }),
       });
       const data = await res.json().catch(() => ({}));
       if (!res.ok) {
@@ -1057,8 +1223,12 @@ export default function DominoesEasterEggModal({
         );
         return;
       }
+      setActiveRoomCandidate(null);
       setOnlineRoomId(data.roomId);
       setOnlineState(data.state);
+      if (data.state?.status === 'playing' || data.state?.status === 'ended') {
+        setScreen('game');
+      }
     } catch (err) {
       setOnlineError(
         err?.name === 'AbortError'
@@ -1071,20 +1241,15 @@ export default function DominoesEasterEggModal({
   };
 
   const handleOnlineAction = async (payload) => {
-    if (mode === 'local') {
-      if (localRole === 'host' && localRoomRef.current) {
-        const updated = applyLocalAction(localRoomRef.current, 'host', payload);
-        broadcastLocalState(updated);
-      } else {
-        localGuestPeerRef.current?.send?.({ type: 'action', payload });
-      }
-      return;
-    }
     if (!onlineRoomId) return;
     try {
       const res = await apiFetch('/api/domino', {
         method: 'POST',
-        body: JSON.stringify({ roomId: onlineRoomId, ...payload }),
+        body: JSON.stringify({
+          roomId: onlineRoomId,
+          ...getActorPayload(),
+          ...payload,
+        }),
       });
       const data = await res.json().catch(() => ({}));
       if (res.ok && data?.state) setOnlineState(data.state);
@@ -1099,6 +1264,7 @@ export default function DominoesEasterEggModal({
     const e = endsOf(onlineState.board);
     if (!e) {
       setOnlinePending(null);
+      triggerHaptic(14);
       if (fromRect) {
         flightRef.current = { fromRect, isOpponent: false, targetIdx: 0 };
       }
@@ -1128,6 +1294,7 @@ export default function DominoesEasterEggModal({
     }
     const chosenSide = R ? 'right' : 'left';
     setOnlinePending(null);
+    triggerHaptic(14);
     if (fromRect) {
       flightRef.current = {
         fromRect,
@@ -1174,9 +1341,10 @@ export default function DominoesEasterEggModal({
       await leaveActiveRoom(onlineRoomId);
       setOnlineRoomId(null);
     }
-    closeLocalPeers();
     setOnlineState(null);
     setOnlineError('');
+    setCodeError('');
+    setCodeScanning(false);
     setSelectedFriends([]);
     setPending(null);
     setOnlinePending(null);
@@ -1188,7 +1356,7 @@ export default function DominoesEasterEggModal({
     if (mode === 'bot') {
       startNewGame();
     } else if (onlineState?.isHost) {
-      handleOnlineAction({ action: 'rematch' });
+      handleOnlineAction({ action: 'rematch', resetScores: true });
     }
   };
 
@@ -1301,12 +1469,32 @@ export default function DominoesEasterEggModal({
   const friendStatusText = useMemo(() => {
     if (!onlineState) return '';
     if (onlineState.status === 'ended') {
+      const isPoints = (onlineState.scoringMode || 'points101') === 'points101';
+      const ptsSuffix =
+        isPoints && onlineState.lastRoundPoints > 0 ? ` · +${onlineState.lastRoundPoints}` : '';
+
+      if (onlineState.matchOver) {
+        if (onlineState.matchWinnerUserId === onlineState.myId) {
+          return onlineState.playerCount === 2
+            ? `You win the match · ${onlineState.myScore} to ${onlineState.opponentScore}`
+            : `You win the match · ${onlineState.myScore}`;
+        }
+        const mName = onlineState.matchWinnerName || onlineState.opponentName;
+        return onlineState.playerCount === 2
+          ? `${mName} wins the match · ${onlineState.myScore} to ${onlineState.opponentScore}`
+          : `${mName} wins the match`;
+      }
+
       if (onlineState.winnerUserId === onlineState.myId) {
-        return onlineState.endReason === 'blocked' ? 'Blocked — you win' : 'You win';
+        return onlineState.endReason === 'blocked'
+          ? `Blocked — you win the round${ptsSuffix}`
+          : `You win the round${ptsSuffix}`;
       }
       if (onlineState.winnerUserId) {
         const wName = onlineState.winnerName || onlineState.opponentName;
-        return onlineState.endReason === 'blocked' ? `Blocked — ${wName} wins` : `${wName} wins`;
+        return onlineState.endReason === 'blocked'
+          ? `Blocked — ${wName} wins${ptsSuffix}`
+          : `${wName} wins the round${ptsSuffix}`;
       }
       return 'Blocked — it\u2019s a draw';
     }
@@ -1316,13 +1504,64 @@ export default function DominoesEasterEggModal({
       if (onlineState.canPass) return 'Nothing left to draw — pass';
     }
     const turnLabel = onlineState.turnName || onlineState.opponentName;
+    if (onlineState.board.length === 0 && onlineState.startedByLastWinner) {
+      return onlineState.isMyTurn
+        ? 'You won last round — start with any tile'
+        : `${turnLabel} won last round and starts`;
+    }
     return onlineState.isMyTurn ? 'Your turn' : `${turnLabel}\u2019s turn`;
   }, [onlineState, onlinePending]);
+
+  const isRoundOver = mode === 'bot' ? S.over : onlineState?.status === 'ended';
+  const isMyActiveTurn =
+    open &&
+    screen === 'game' &&
+    !isRoundOver &&
+    (mode === 'bot' ? S.turn === 'p' : Boolean(onlineState?.isMyTurn));
+
+  const didWinRound =
+    open &&
+    screen === 'game' &&
+    ((mode === 'bot' && S.over && lastWinner === 'p') ||
+      ((mode === 'friend' || mode === 'local') &&
+        onlineState?.status === 'ended' &&
+        onlineState?.winnerUserId === onlineState?.myId));
+
+  // Turn arrival phone haptic + subtle cue + brief monochrome edge pulse
+  useEffect(() => {
+    const wasMyTurn = prevTurnActiveRef.current;
+    prevTurnActiveRef.current = isMyActiveTurn;
+    if (isMyActiveTurn && !wasMyTurn) {
+      triggerHaptic([35, 45, 55], 'turn');
+      setTurnPulse(true);
+      const t = setTimeout(() => setTurnPulse(false), 650);
+      return () => clearTimeout(t);
+    }
+  }, [isMyActiveTurn, triggerHaptic]);
+
+  // Win celebration haptic
+  useEffect(() => {
+    const wasWon = prevRoundWonRef.current;
+    prevRoundWonRef.current = didWinRound;
+    if (didWinRound && !wasWon) {
+      triggerHaptic([55, 40, 85], 'win');
+    }
+  }, [didWinRound, triggerHaptic]);
 
   if (!open) return null;
 
   const botEnds = endsOf(S.chain);
   const onlineEnds = endsOf(onlineState?.board || []);
+  const activeTargetScore =
+    mode === 'bot' ? (scoringMode === 'rounds5' ? 5 : 101) : onlineState?.targetScore || 101;
+  const activeIsOpenHand = mode === 'bot' ? openHand : Boolean(onlineState?.openHand);
+  const revealOppTiles = activeIsOpenHand || isRoundOver;
+  const activeOppHand = mode === 'bot' ? S.c : onlineState?.opponentHand || null;
+  const multiOpponents =
+    activePlayerCount >= 3 && Array.isArray(onlineState?.players)
+      ? onlineState.players.filter((p) => p.id !== onlineState.myId)
+      : [];
+
   const showLoserGg =
     screen === 'game' &&
     ((mode === 'bot' && S.over && lastWinner === 'c') ||
@@ -1331,8 +1570,43 @@ export default function DominoesEasterEggModal({
         Boolean(onlineState?.winnerUserId) &&
         onlineState.winnerUserId !== onlineState.myId));
 
+  const renderMatchRulesBar = () => (
+    <div className="d2-rules-box">
+      <div className="d2-seg" role="group" aria-label="Scoring mode">
+        <button
+          type="button"
+          className={`d2-seg-btn${scoringMode === 'points101' ? ' active' : ''}`}
+          onClick={() => setScoringMode('points101')}
+        >
+          101 pts
+        </button>
+        <button
+          type="button"
+          className={`d2-seg-btn${scoringMode === 'rounds5' ? ' active' : ''}`}
+          onClick={() => setScoringMode('rounds5')}
+        >
+          5 rounds
+        </button>
+      </div>
+      <button
+        type="button"
+        className={`d2-open-pill${openHand ? ' active' : ''}`}
+        onClick={() => setOpenHand((v) => !v)}
+        aria-pressed={openHand}
+      >
+        {openHand ? <Eye className="w-3.5 h-3.5" /> : <EyeOff className="w-3.5 h-3.5" />}
+        <span>Open</span>
+      </button>
+    </div>
+  );
+
   return (
-    <div className="d2-root" role="dialog" aria-modal="true" aria-label="Dominoes">
+    <div
+      className={`d2-root${turnPulse ? ' d2-turn-pulse' : ''}`}
+      role="dialog"
+      aria-modal="true"
+      aria-label="Dominoes"
+    >
       <style>{`
         .d2-root {
           --bg: #000;
@@ -1484,7 +1758,7 @@ export default function DominoesEasterEggModal({
         #d2-layer { position: absolute; left: 0; top: 0; transform-origin: 0 0; }
         .d2-pos { position: absolute; width: 52px; height: 26px; }
         #d2-bottom { padding: 0 16px 12px; text-align: center; }
-        #d2-status { font-size: 13px; font-weight: 500; letter-spacing: -.08px; opacity: .55; min-height: 20px; margin-bottom: 16px; }
+        #d2-status { --st-op: .55; font-size: 13px; font-weight: 500; letter-spacing: -.08px; opacity: var(--st-op); min-height: 20px; margin-bottom: 16px; }
         .d2-fade { animation: d2fade .3s ease-out both; }
         .d2-tile {
           display: flex;
@@ -1530,7 +1804,7 @@ export default function DominoesEasterEggModal({
         .d2-enter { animation: d2enter .5s cubic-bezier(.2,.9,.3,1.15) both; }
         .d2-rise { animation: d2enter .35s cubic-bezier(.2,.9,.3,1.1) both; }
         @keyframes d2enter { from { opacity: 0; transform: translateY(18px) scale(.9); } to { opacity: 1; transform: none; } }
-        @keyframes d2fade { from { opacity: 0; transform: translateY(4px); } to { opacity: .55; transform: none; } }
+        @keyframes d2fade { from { opacity: 0; transform: translateY(4px); } to { opacity: var(--st-op, .55); transform: none; } }
         @keyframes d2ggOverlay {
           0% { opacity: 0; backdrop-filter: blur(0px); }
           14% { opacity: 1; backdrop-filter: blur(6px); }
@@ -1692,6 +1966,164 @@ export default function DominoesEasterEggModal({
           font-weight: 500;
           cursor: pointer;
         }
+        /* Match rules bar (101 pts / 5 rounds + Open Hand) */
+        .d2-rules-box {
+          width: 100%;
+          display: flex;
+          align-items: center;
+          gap: 8px;
+          margin: 4px 0 2px;
+        }
+        .d2-seg {
+          flex: 1;
+          display: grid;
+          grid-template-columns: 1fr 1fr;
+          padding: 3px;
+          border-radius: 999px;
+          background: rgba(255, 255, 255, 0.06);
+          border: 1px solid rgba(255, 255, 255, 0.12);
+        }
+        .d2-seg-btn {
+          height: 32px;
+          border: 0;
+          border-radius: 999px;
+          background: transparent;
+          color: rgba(255, 255, 255, 0.55);
+          font-size: 12px;
+          font-weight: 600;
+          cursor: pointer;
+          transition: background 0.15s ease, color 0.15s ease;
+        }
+        .d2-seg-btn.active {
+          background: #fff;
+          color: #000;
+        }
+        .d2-open-pill {
+          height: 38px;
+          padding: 0 13px;
+          border-radius: 999px;
+          border: 1px solid rgba(255, 255, 255, 0.14);
+          background: rgba(255, 255, 255, 0.06);
+          color: rgba(255, 255, 255, 0.6);
+          font-size: 12px;
+          font-weight: 600;
+          display: inline-flex;
+          align-items: center;
+          gap: 6px;
+          cursor: pointer;
+          transition: background 0.15s ease, color 0.15s ease, border-color 0.15s ease;
+          flex-shrink: 0;
+        }
+        .d2-open-pill.active {
+          background: #fff;
+          border-color: #fff;
+          color: #000;
+        }
+        /* Open-hand opponent face-up tiles (2-player) */
+        .d2-opp-open .d2-tile {
+          width: 26px;
+          height: 48px;
+          border-radius: 6px;
+          border: 1px solid rgba(255, 255, 255, 0.72);
+          background: #000;
+        }
+        .d2-opp-open .d2-half {
+          padding: 2px;
+        }
+        .d2-opp-open .d2-half + .d2-half {
+          border-top-color: rgba(255, 255, 255, 0.55);
+        }
+        .d2-opp-open .d2-pip {
+          width: 3.5px;
+          height: 3.5px;
+        }
+        /* 3-4 player opponent strip */
+        .d2-multi-strip {
+          display: flex;
+          flex-wrap: wrap;
+          justify-content: center;
+          gap: 6px;
+          margin: 2px 36px 4px;
+        }
+        .d2-multi-chip {
+          display: flex;
+          flex-direction: column;
+          align-items: center;
+          gap: 4px;
+          padding: 5px 9px;
+          border-radius: 12px;
+          background: rgba(255, 255, 255, 0.05);
+          border: 1px solid rgba(255, 255, 255, 0.12);
+          font-size: 11px;
+          color: rgba(255, 255, 255, 0.65);
+          transition: border-color 0.2s ease, background 0.2s ease, color 0.2s ease;
+        }
+        .d2-multi-chip.active-turn {
+          border-color: rgba(255, 255, 255, 0.7);
+          background: rgba(255, 255, 255, 0.12);
+          color: #fff;
+        }
+        .d2-multi-mini {
+          display: flex;
+          gap: 2px;
+          flex-wrap: wrap;
+          justify-content: center;
+        }
+        .d2-multi-mini .d2-tile {
+          width: 18px;
+          height: 34px;
+          border-radius: 4px;
+          border-color: rgba(255, 255, 255, 0.65);
+        }
+        .d2-multi-mini .d2-half {
+          padding: 1.5px;
+        }
+        .d2-multi-mini .d2-pip {
+          width: 2.5px;
+          height: 2.5px;
+        }
+        /* Impossible-to-miss monochrome turn cues */
+        .d2-root {
+          transition: box-shadow 0.45s ease;
+        }
+        .d2-root.d2-turn-pulse {
+          box-shadow: inset 0 -72px 84px -42px rgba(255, 255, 255, 0.32), inset 0 0 0 1.5px rgba(255, 255, 255, 0.28);
+        }
+        .d2-mine {
+          transition: opacity 0.24s ease, transform 0.24s cubic-bezier(0.22, 1, 0.36, 1), filter 0.24s ease;
+        }
+        .d2-mine.d2-hand-wait {
+          opacity: 0.24;
+          filter: brightness(0.65);
+          transform: translateY(5px) scale(0.985);
+          pointer-events: none;
+        }
+        .d2-mine.d2-hand-turn {
+          opacity: 1;
+          filter: none;
+          transform: translateY(0) scale(1);
+        }
+        .d2-mine .d2-tile {
+          transition: transform 0.18s cubic-bezier(0.22, 1, 0.36, 1), opacity 0.18s ease, box-shadow 0.18s ease, border-color 0.18s ease;
+        }
+        .d2-mine.d2-hand-turn .d2-tile {
+          border-color: #ffffff;
+          box-shadow: 0 3px 12px rgba(255, 255, 255, 0.14);
+        }
+        .d2-mine.d2-hand-turn .d2-tile.d2-selected {
+          border-color: #ffffff;
+          transform: translateY(-9px) scale(1.04);
+          box-shadow: 0 10px 24px rgba(255, 255, 255, 0.34), 0 0 0 1.5px #ffffff;
+        }
+        .d2-mine.d2-hand-turn .d2-tile:active {
+          transform: scale(0.95);
+        }
+        #d2-status.d2-status-turn {
+          --st-op: 1;
+          opacity: 1;
+          color: #ffffff;
+          font-weight: 600;
+        }
       `}</style>
 
       {/* Top */}
@@ -1701,8 +2133,13 @@ export default function DominoesEasterEggModal({
             type="button"
             className="d2-back-btn"
             onClick={() => {
-              if (screen === 'local_setup') closeLocalPeers();
-              setScreen(screen === 'local_setup' ? 'friend_setup' : 'menu');
+              if (screen === 'code_setup') {
+                setCodeScanning(false);
+                setCodeError('');
+                setScreen('friend_setup');
+                return;
+              }
+              setScreen('menu');
             }}
             aria-label="Back"
           >
@@ -1781,37 +2218,89 @@ export default function DominoesEasterEggModal({
               </div>
             )}
 
-            {/* Opponent white backs ONLY for 2-player matches */}
+            {/* Opponent tiles for 2-player matches (face-up in Open Hand or round end) */}
             {activePlayerCount === 2 && (
               <div
-                className="d2-row"
+                className={`d2-row${revealOppTiles && Array.isArray(activeOppHand) ? ' d2-opp-open' : ''}`}
                 id="d2-comp"
                 ref={compHandRef}
-                style={{ gap: activeOppCount > 9 ? '-12px' : '6px' }}
+                style={{ gap: activeOppCount > 9 ? (revealOppTiles ? '3px' : '-12px') : '6px' }}
               >
-                {Array.from({ length: activeOppCount }).map((_, i) => {
-                  let animClass = '';
-                  let animDelay = '';
-                  if (mode === 'bot') {
-                    if (S.deal) {
-                      animClass = 'd2-enter';
-                      animDelay = `${i * 50}ms`;
-                    } else if (S.cDrew && i === activeOppCount - 1) {
-                      animClass = 'd2-rise';
-                    }
-                  }
-                  return <DominoBack key={i} animClass={animClass} animDelay={animDelay} />;
+                {revealOppTiles && Array.isArray(activeOppHand)
+                  ? activeOppHand.map((t, i) => {
+                      let animClass = '';
+                      let animDelay = '';
+                      if (mode === 'bot') {
+                        if (S.deal) {
+                          animClass = 'd2-enter';
+                          animDelay = `${i * 50}ms`;
+                        } else if (S.cDrew && i === activeOppHand.length - 1) {
+                          animClass = 'd2-rise';
+                        }
+                      }
+                      return (
+                        <DominoTile
+                          key={`${t[0]}-${t[1]}-${i}`}
+                          tile={t}
+                          animClass={animClass}
+                          animDelay={animDelay}
+                        />
+                      );
+                    })
+                  : Array.from({ length: activeOppCount }).map((_, i) => {
+                      let animClass = '';
+                      let animDelay = '';
+                      if (mode === 'bot') {
+                        if (S.deal) {
+                          animClass = 'd2-enter';
+                          animDelay = `${i * 50}ms`;
+                        } else if (S.cDrew && i === activeOppCount - 1) {
+                          animClass = 'd2-rise';
+                        }
+                      }
+                      return <DominoBack key={i} animClass={animClass} animDelay={animDelay} />;
+                    })}
+              </div>
+            )}
+
+            {/* 3-4 player opponent strip (shows score, tile count, active turn, and Open Hand tiles) */}
+            {activePlayerCount >= 3 && multiOpponents.length > 0 && (
+              <div className="d2-multi-strip">
+                {multiOpponents.map((p) => {
+                  const isTurn = onlineState?.turnUserId === p.id && !isRoundOver;
+                  return (
+                    <div
+                      key={p.id}
+                      className={`d2-multi-chip${isTurn ? ' active-turn' : ''}`}
+                    >
+                      <div className="flex items-center gap-1.5">
+                        {isTurn && <span className="w-1.5 h-1.5 rounded-full bg-white" />}
+                        <span className="font-medium truncate max-w-[74px]">{p.name}</span>
+                        <span className="opacity-65">· {p.score}</span>
+                        {!(revealOppTiles && Array.isArray(p.hand)) && (
+                          <span className="opacity-45">({p.tileCount})</span>
+                        )}
+                      </div>
+                      {revealOppTiles && Array.isArray(p.hand) && p.hand.length > 0 && (
+                        <div className="d2-multi-mini">
+                          {p.hand.map((t, idx) => (
+                            <DominoTile key={`${p.id}-${t[0]}-${t[1]}-${idx}`} tile={t} />
+                          ))}
+                        </div>
+                      )}
+                    </div>
+                  );
                 })}
               </div>
             )}
 
             <div id="d2-info" style={activePlayerCount >= 3 ? { marginTop: '4px' } : undefined}>
               {mode === 'bot' ? (
-                `You ${score.p}  ·  Opponent ${score.c}`
+                `You ${score.p}  ·  Opponent ${score.c}  ·  to ${activeTargetScore}${activeIsOpenHand ? '  ·  Open' : ''}`
               ) : activePlayerCount === 2 ? (
-                `You ${onlineState.myScore}  ·  ${onlineState.opponentName} ${onlineState.opponentScore}`
+                `You ${onlineState.myScore}  ·  ${onlineState.opponentName} ${onlineState.opponentScore}  ·  to ${activeTargetScore}${activeIsOpenHand ? '  ·  Open' : ''}`
               ) : (
-                `${activePlayerCount} Players  ·  You ${onlineState.myScore}`
+                `You ${onlineState.myScore}  ·  to ${activeTargetScore}${activeIsOpenHand ? '  ·  Open' : ''}`
               )}
             </div>
           </>
@@ -1862,7 +2351,7 @@ export default function DominoesEasterEggModal({
                   </div>
                   <div>
                     <div className="text-sm font-semibold text-white">vs Friend</div>
-                    <div className="text-xs text-white/45">2–4 Players · Online or Local Wi-Fi</div>
+                    <div className="text-xs text-white/45">2–4 Players · Invite or 4-Digit Room Code</div>
                   </div>
                 </div>
                 <span className="text-white/35 text-sm">→</span>
@@ -1898,9 +2387,11 @@ export default function DominoesEasterEggModal({
                 </button>
               ))}
 
+              {renderMatchRulesBar()}
+
               <button
                 type="button"
-                className="d2-btn mt-3 w-full"
+                className="d2-btn mt-2 w-full"
                 onClick={() => {
                   setMode('bot');
                   startNewGame();
@@ -1939,32 +2430,84 @@ export default function DominoesEasterEggModal({
                   )}
                 </div>
               ) : onlineState?.status === 'waiting' ? (
-                <div className="flex flex-col items-center gap-4 py-6 text-center">
-                  <Loader2 className="w-6 h-6 animate-spin text-white/70" />
-                  <div>
-                    <p className="text-sm font-medium text-white">Waiting Room</p>
-                    <p className="text-xs text-white/45 mt-1">
-                      {onlineState.players?.filter((p) => p.joined).length || 1} / {onlineState.invitedCount || 2} joined
-                    </p>
-                  </div>
+                <div className="flex flex-col items-center gap-4 py-4 text-center">
+                  {onlineState.joinCode ? (
+                    <>
+                      <div className="flex flex-col items-center gap-2">
+                        <span className="text-[11px] uppercase tracking-[0.18em] text-white/45 font-semibold">
+                          Room Code
+                        </span>
+                        <button
+                          type="button"
+                          onClick={() => copyJoinCode(onlineState.joinCode)}
+                          className="inline-flex items-center gap-2.5 px-5 py-2.5 rounded-2xl bg-white/8 border border-white/20 hover:bg-white/12 transition-colors cursor-pointer"
+                          title="Copy room code"
+                        >
+                          <span className="text-3xl font-bold font-mono tracking-[0.28em] text-white pl-1">
+                            {onlineState.joinCode}
+                          </span>
+                          {codeCopied ? (
+                            <Check className="w-4 h-4 text-white" />
+                          ) : (
+                            <Copy className="w-4 h-4 text-white/60" />
+                          )}
+                        </button>
+                      </div>
+
+                      {roomQrDataUrl && (
+                        <div className="p-2.5 rounded-2xl bg-white">
+                          <img src={roomQrDataUrl} alt="Room QR" className="w-40 h-40 block" />
+                        </div>
+                      )}
+
+                      <p className="text-xs text-white/45">
+                        {onlineState.players?.filter((p) => p.joined).length || 1} / 4 joined ·{' '}
+                        {onlineState.scoringMode === 'rounds5' ? '5 rounds' : '101 pts'}
+                        {onlineState.openHand ? ' · Open' : ''}
+                      </p>
+                    </>
+                  ) : (
+                    <>
+                      <Loader2 className="w-6 h-6 animate-spin text-white/70" />
+                      <div>
+                        <p className="text-sm font-medium text-white">Waiting Room</p>
+                        <p className="text-xs text-white/45 mt-1">
+                          {onlineState.players?.filter((p) => p.joined).length || 1} / {onlineState.invitedCount || 2} joined ·{' '}
+                          {onlineState.scoringMode === 'rounds5' ? '5 rounds' : '101 pts'}
+                          {onlineState.openHand ? ' · Open' : ''}
+                        </p>
+                      </div>
+                    </>
+                  )}
 
                   <div className="w-full flex flex-col gap-2">
                     {(onlineState.players || []).map((p) => (
                       <div key={p.id} className="d2-friend-row !cursor-default">
-                        <span className="text-sm text-white">{p.name}</span>
+                        <span className="text-sm text-white">
+                          {p.name}
+                          {p.id === onlineState.myId ? ' (You)' : ''}
+                        </span>
                         <span className="text-xs text-white/50">{p.joined ? 'Ready' : 'Invited…'}</span>
                       </div>
                     ))}
                   </div>
 
-                  {onlineState.isHost && (onlineState.players?.filter((p) => p.joined).length || 0) >= 2 && (
-                    <button
-                      type="button"
-                      className="d2-btn w-full"
-                      onClick={() => handleOnlineAction({ action: 'start' })}
-                    >
-                      Start Match ({onlineState.players.filter((p) => p.joined).length} Players)
-                    </button>
+                  {onlineState.isHost ? (
+                    (onlineState.players?.filter((p) => p.joined).length || 0) >= 2 ? (
+                      <button
+                        type="button"
+                        className="d2-btn w-full"
+                        onClick={() => handleOnlineAction({ action: 'start' })}
+                      >
+                        Start Match ({onlineState.players.filter((p) => p.joined).length} Players)
+                      </button>
+                    ) : (
+                      <p className="text-xs text-white/40">
+                        Share the code or QR — waiting for players…
+                      </p>
+                    )
+                  ) : (
+                    <p className="text-xs text-white/45">Waiting for Host to start…</p>
                   )}
 
                   <button
@@ -1976,7 +2519,7 @@ export default function DominoesEasterEggModal({
                       setOnlineState(null);
                     }}
                   >
-                    Cancel
+                    {onlineState.isHost ? 'Cancel' : 'Leave'}
                   </button>
                 </div>
               ) : onlineState?.status === 'cancelled' ? (
@@ -1997,20 +2540,53 @@ export default function DominoesEasterEggModal({
                 </div>
               ) : (
                 <>
-                  {/* Local Wi-Fi / Hotspot option inside vs Friend */}
+                  {activeRoomCandidate && (
+                    <button
+                      type="button"
+                      className="d2-card-btn !bg-white/12 !border-white/35 mb-1"
+                      onClick={() => {
+                        setOnlineRoomId(activeRoomCandidate.roomId);
+                        setOnlineState(activeRoomCandidate.state);
+                        setActiveRoomCandidate(null);
+                        if (
+                          activeRoomCandidate.state?.status === 'playing' ||
+                          activeRoomCandidate.state?.status === 'ended'
+                        ) {
+                          setScreen('game');
+                        }
+                      }}
+                    >
+                      <div className="flex items-center gap-3 text-left">
+                        <RotateCcw className="w-4 h-4 text-white" />
+                        <div>
+                          <div className="text-sm font-semibold text-white">Rejoin Active Match</div>
+                          <div className="text-[11px] text-white/60">
+                            {activeRoomCandidate.state?.opponentName || 'Friend'} ·{' '}
+                            {activeRoomCandidate.state?.status === 'playing' ? 'In progress' : 'Waiting'}
+                          </div>
+                        </div>
+                      </div>
+                      <span className="text-white text-sm">→</span>
+                    </button>
+                  )}
+
+                  {/* Quick 4-Digit Room Code + Single QR option */}
                   <button
                     type="button"
                     className="d2-card-btn mb-2"
                     onClick={() => {
-                      setMode('local');
-                      setScreen('local_setup');
+                      setCodeError('');
+                      setCodeScanning(false);
+                      setScreen('code_setup');
                     }}
                   >
                     <div className="flex items-center gap-3 text-left">
-                      <Wifi className="w-4 h-4 text-white/75" />
+                      <Hash className="w-4 h-4 text-white/75" />
                       <div>
-                        <div className="text-sm font-semibold text-white">Local Wi-Fi / Hotspot</div>
-                        <div className="text-[11px] text-white/45">Offline · 2–4 devices nearby</div>
+                        <div className="text-sm font-semibold text-white">Room Code</div>
+                        <div className="text-[11px] text-white/45">
+                          4-digit code or QR · 2–4 players, no login needed
+                        </div>
                       </div>
                     </div>
                     <span className="text-white/35 text-sm">→</span>
@@ -2073,6 +2649,8 @@ export default function DominoesEasterEggModal({
                           );
                         })}
                       </div>
+                      {renderMatchRulesBar()}
+
                       <button
                         type="button"
                         className="d2-btn w-full mt-2 flex items-center justify-center gap-2 disabled:opacity-40"
@@ -2098,219 +2676,114 @@ export default function DominoesEasterEggModal({
           </div>
         )}
 
-        {screen === 'local_setup' && (
-          <div className="h-full flex items-center justify-center overflow-y-auto">
+        {screen === 'code_setup' && (
+          <div className="h-full flex items-center justify-center overflow-y-auto px-4">
             <div className="d2-lobby items-center text-center">
-              {localError && <p className="text-xs text-red-400/90 mb-1">{localError}</p>}
+              <div className="mb-1">
+                <div className="text-xl font-bold text-white">Room Code</div>
+                <p className="text-xs text-white/45 mt-1">
+                  Play with 2–4 friends nearby using a 4-digit code or single QR
+                </p>
+              </div>
 
-              {localStep === 'idle' && !localScanning && (
-                <div className="flex flex-col items-center gap-3 w-full py-4">
-                  <Wifi className="w-6 h-6 text-white/60 mb-1" />
-                  <p className="text-xs text-white/50 max-w-[260px]">
-                    2–4 players on the same Wi-Fi or Hotspot. Zero internet required.
-                  </p>
-                  <div className="flex gap-3 mt-2">
-                    <button
-                      type="button"
-                      className="d2-btn !text-sm !h-10 !px-5"
-                      disabled={localBusy}
-                      onClick={() => prepareNextLocalHostOffer(1)}
-                    >
-                      {localBusy ? 'Starting…' : 'Host Match'}
-                    </button>
-                    <button
-                      type="button"
-                      className="d2-btn plain !text-sm !h-10 !px-5 border border-white/20"
-                      onClick={() => {
-                        setLocalError('');
-                        setLocalStep('join_scan');
-                        setLocalScanning(true);
-                      }}
-                    >
-                      Join Match
-                    </button>
-                  </div>
-                </div>
+              {codeError && <p className="text-xs text-red-400/90">{codeError}</p>}
+
+              {!isSignedIn && !codeScanning && (
+                <input
+                  type="text"
+                  maxLength={16}
+                  value={guestName}
+                  onChange={(e) => {
+                    const val = e.target.value;
+                    setGuestName(val);
+                    try {
+                      localStorage.setItem('bokra_domino_guest_name', val);
+                    } catch (_) {}
+                  }}
+                  placeholder="Your name (optional)"
+                  className="w-full bg-white/5 border border-white/15 rounded-2xl px-4 py-2.5 text-sm text-white text-center placeholder:text-white/30 focus:outline-none focus:border-white/40"
+                />
               )}
 
-              {localStep === 'host_wait' && (
-                <div className="flex flex-col items-center gap-3 w-full py-2">
-                  <div className="text-xs text-white/60">
-                    Connected: <b>{localConnectedIds.length} / 4</b> players
-                  </div>
-
-                  {localConnectedIds.length >= 2 && !localQrDataUrl && !localScanning && (
-                    <div className="flex flex-col gap-2 w-full max-w-[260px]">
+              {codeScanning ? (
+                <LocalQrScanner
+                  onScan={(raw) => {
+                    const extracted = extractFourDigitCode(raw);
+                    setCodeScanning(false);
+                    if (extracted) {
+                      handleJoinCodeRoom(extracted);
+                    } else {
+                      setCodeError('QR does not contain a valid room code.');
+                    }
+                  }}
+                  onCancel={() => setCodeScanning(false)}
+                />
+              ) : (
+                <>
+                  {/* Join existing 4-digit room */}
+                  <div className="w-full p-4 rounded-2xl bg-white/[0.04] border border-white/10 flex flex-col gap-3">
+                    <span className="text-[11px] uppercase tracking-[0.16em] text-white/45 font-semibold">
+                      Join a Room
+                    </span>
+                    <div className="flex items-center gap-2">
+                      <input
+                        type="text"
+                        inputMode="numeric"
+                        maxLength={4}
+                        value={joinCodeInput}
+                        onChange={(e) => {
+                          setCodeError('');
+                          setJoinCodeInput(e.target.value.replace(/\D/g, '').slice(0, 4));
+                        }}
+                        onKeyDown={(e) => {
+                          if (e.key === 'Enter' && joinCodeInput.length === 4) {
+                            handleJoinCodeRoom(joinCodeInput);
+                          }
+                        }}
+                        placeholder="0000"
+                        className="flex-1 min-w-0 bg-black border border-white/20 rounded-xl px-3 py-2.5 text-center font-mono text-2xl font-bold tracking-[0.3em] text-white placeholder:text-white/20 focus:outline-none focus:border-white/55"
+                      />
                       <button
                         type="button"
-                        className="d2-btn w-full"
-                        onClick={startLocalHostMatch}
+                        className="d2-btn !h-12 !px-5 !text-sm disabled:opacity-35"
+                        disabled={joinCodeInput.length !== 4 || codeBusy}
+                        onClick={() => handleJoinCodeRoom(joinCodeInput)}
                       >
-                        Start Match ({localConnectedIds.length} Players)
+                        {codeBusy ? '…' : 'Join'}
                       </button>
-                      {localConnectedIds.length < 4 && (
-                        <button
-                          type="button"
-                          className="d2-invite-btn justify-center"
-                          onClick={() => prepareNextLocalHostOffer(localConnectedIds.length)}
-                        >
-                          + Add Player ({localConnectedIds.length + 1}/4)
-                        </button>
-                      )}
                     </div>
-                  )}
-
-                  {localQrDataUrl && !localScanning && (
-                    <>
-                      <p className="text-xs text-white/55">
-                        Player {localConnectedIds.length + 1}: scan this QR in <b>Join Match</b>
-                      </p>
-                      <div className="p-2.5 rounded-2xl bg-white">
-                        <img src={localQrDataUrl} alt="Host QR" className="w-44 h-44 block" />
-                      </div>
-                      <div className="flex items-center gap-2">
-                        <button type="button" className="d2-invite-btn" onClick={copyLocalCode}>
-                          {localCopied ? <Check className="w-3.5 h-3.5" /> : <Copy className="w-3.5 h-3.5" />}
-                          <span>{localCopied ? 'Copied' : 'Copy code'}</span>
-                        </button>
-                        <button
-                          type="button"
-                          className="d2-btn !text-xs !h-8 !px-4 flex items-center gap-1.5"
-                          onClick={() => setLocalScanning(true)}
-                        >
-                          <QrCode className="w-3.5 h-3.5" />
-                          <span>Scan Friend QR</span>
-                        </button>
-                      </div>
-                      <div className="flex items-center gap-1.5 w-full max-w-[280px]">
-                        <input
-                          type="text"
-                          value={localPasteInput}
-                          onChange={(e) => setLocalPasteInput(e.target.value)}
-                          placeholder="Or paste friend's code…"
-                          className="flex-1 bg-white/5 border border-white/15 rounded-xl px-3 py-1.5 text-xs text-white placeholder:text-white/30 focus:outline-none"
-                        />
-                        <button
-                          type="button"
-                          className="d2-invite-btn"
-                          disabled={!localPasteInput.trim() || localBusy}
-                          onClick={() => acceptLocalAnswer(localPasteInput)}
-                        >
-                          Go
-                        </button>
-                      </div>
-                      {localConnectedIds.length >= 2 && (
-                        <button
-                          type="button"
-                          className="d2-btn w-full max-w-[260px] mt-1"
-                          onClick={startLocalHostMatch}
-                        >
-                          Start Match ({localConnectedIds.length} Players)
-                        </button>
-                      )}
-                    </>
-                  )}
-
-                  {localScanning && (
-                    <LocalQrScanner
-                      onScan={(code) => {
-                        setLocalScanning(false);
-                        acceptLocalAnswer(code);
-                      }}
-                      onCancel={() => setLocalScanning(false)}
-                    />
-                  )}
-
-                  <button
-                    type="button"
-                    className="d2-btn plain !text-xs !h-8"
-                    onClick={closeLocalPeers}
-                  >
-                    Cancel
-                  </button>
-                </div>
-              )}
-
-              {localStep === 'join_scan' && (
-                <div className="flex flex-col items-center gap-3 w-full py-2">
-                  <p className="text-xs text-white/60">
-                    Scan the Host&apos;s QR code (or paste their code):
-                  </p>
-                  {localScanning && (
-                    <LocalQrScanner
-                      onScan={(code) => {
-                        setLocalScanning(false);
-                        connectLocalAsGuest(code);
-                      }}
-                      onCancel={() => setLocalScanning(false)}
-                    />
-                  )}
-                  {!localScanning && (
                     <button
                       type="button"
-                      className="d2-invite-btn"
-                      onClick={() => setLocalScanning(true)}
+                      className="d2-invite-btn justify-center w-full !py-2"
+                      onClick={() => {
+                        setCodeError('');
+                        setCodeScanning(true);
+                      }}
                     >
                       <QrCode className="w-3.5 h-3.5" />
-                      <span>Open Camera</span>
-                    </button>
-                  )}
-                  <div className="flex items-center gap-1.5 w-full max-w-[280px]">
-                    <input
-                      type="text"
-                      value={localPasteInput}
-                      onChange={(e) => setLocalPasteInput(e.target.value)}
-                      placeholder="Paste host code…"
-                      className="flex-1 bg-white/5 border border-white/15 rounded-xl px-3 py-1.5 text-xs text-white placeholder:text-white/30 focus:outline-none"
-                    />
-                    <button
-                      type="button"
-                      className="d2-invite-btn"
-                      disabled={!localPasteInput.trim() || localBusy}
-                      onClick={() => connectLocalAsGuest(localPasteInput)}
-                    >
-                      {localBusy ? '…' : 'Join'}
+                      <span>Scan Room QR</span>
                     </button>
                   </div>
-                  <button
-                    type="button"
-                    className="d2-btn plain !text-xs !h-8"
-                    onClick={closeLocalPeers}
-                  >
-                    Back
-                  </button>
-                </div>
-              )}
 
-              {localStep === 'join_wait' && (
-                <div className="flex flex-col items-center gap-3 w-full py-2">
-                  <p className="text-xs text-white/60">
-                    Let the Host tap <b>Scan Friend QR</b> and scan this:
-                  </p>
-                  {localQrDataUrl && (
-                    <div className="p-2.5 rounded-2xl bg-white">
-                      <img src={localQrDataUrl} alt="Answer QR" className="w-44 h-44 block" />
-                    </div>
-                  )}
-                  <button type="button" className="d2-invite-btn" onClick={copyLocalCode}>
-                    {localCopied ? <Check className="w-3.5 h-3.5" /> : <Copy className="w-3.5 h-3.5" />}
-                    <span>{localCopied ? 'Copied' : 'Copy answer code'}</span>
-                  </button>
-                  <button
-                    type="button"
-                    className="d2-btn plain !text-xs !h-8"
-                    onClick={closeLocalPeers}
-                  >
-                    Cancel
-                  </button>
-                </div>
-              )}
+                  <div className="w-full flex items-center gap-3 my-0.5">
+                    <div className="flex-1 h-px bg-white/10" />
+                    <span className="text-[11px] uppercase tracking-widest text-white/30">or</span>
+                    <div className="flex-1 h-px bg-white/10" />
+                  </div>
 
-              {localStep === 'connected' && !isMultiActiveBoard && (
-                <div className="flex flex-col items-center gap-3 py-8 text-white/70 text-sm">
-                  <Loader2 className="w-5 h-5 animate-spin" />
-                  <span>Connected! Waiting for Host to start…</span>
-                </div>
+                  {/* Create new 4-digit room */}
+                  <div className="w-full flex flex-col gap-2.5">
+                    {renderMatchRulesBar()}
+                    <button
+                      type="button"
+                      className="d2-btn w-full disabled:opacity-40"
+                      disabled={codeBusy}
+                      onClick={handleCreateCodeRoom}
+                    >
+                      {codeBusy ? 'Creating…' : 'Create Room'}
+                    </button>
+                  </div>
+                </>
               )}
             </div>
           </div>
@@ -2358,14 +2831,24 @@ export default function DominoesEasterEggModal({
       {/* Bottom (Game Only — no Restart button!) */}
       {screen === 'game' && (mode === 'bot' || isMultiActiveBoard) && (
         <div id="d2-bottom">
-          <div id="d2-status" key={mode === 'bot' ? botStatusText : friendStatusText} className="d2-fade">
+          <div
+            id="d2-status"
+            key={mode === 'bot' ? botStatusText : friendStatusText}
+            className={`d2-fade${isMyActiveTurn ? ' d2-status-turn' : ''}`}
+          >
             {mode === 'bot' ? botStatusText : friendStatusText}
           </div>
 
-          <div className="d2-row d2-mine" id="d2-hand">
+          <div
+            className={`d2-row d2-mine${
+              isRoundOver ? '' : isMyActiveTurn ? ' d2-hand-turn' : ' d2-hand-wait'
+            }`}
+            id="d2-hand"
+          >
             {activeHand.map((t, i) => {
               let animClass = '';
               let animDelay = '';
+              let extraClass = '';
               if (mode === 'bot') {
                 if (S.deal) {
                   animClass = 'd2-enter';
@@ -2374,11 +2857,15 @@ export default function DominoesEasterEggModal({
                   animClass = 'd2-rise';
                 }
               }
+              if (isMyActiveTurn && (mode === 'bot' ? pending : onlinePending) === i) {
+                extraClass = 'd2-selected';
+              }
               return (
                 <DominoTile
                   key={`${t[0]}-${t[1]}-${i}`}
                   tile={t}
                   animClass={animClass}
+                  extraClass={extraClass}
                   animDelay={animDelay}
                   onClick={(ev) => (mode === 'bot' ? clickBotTile(i, ev) : clickOnlineTile(i, ev))}
                 />
@@ -2434,9 +2921,14 @@ export default function DominoesEasterEggModal({
                   <button
                     type="button"
                     className="d2-btn"
-                    onClick={() => handleOnlineAction({ action: 'rematch' })}
+                    onClick={() =>
+                      handleOnlineAction({
+                        action: 'rematch',
+                        resetScores: Boolean(onlineState?.matchOver),
+                      })
+                    }
                   >
-                    Play Again
+                    {onlineState?.matchOver ? 'New Match' : 'Next Round'}
                   </button>
                 ) : onlineState?.isMyTurn ? (
                   onlinePending !== null && onlineEnds ? (
@@ -2447,6 +2939,7 @@ export default function DominoesEasterEggModal({
                         onClick={() => {
                           const idx = onlinePending;
                           setOnlinePending(null);
+                          triggerHaptic(14);
                           handleOnlineAction({ action: 'play', tileIndex: idx, side: 'left' });
                         }}
                       >
@@ -2458,6 +2951,7 @@ export default function DominoesEasterEggModal({
                         onClick={() => {
                           const idx = onlinePending;
                           setOnlinePending(null);
+                          triggerHaptic(14);
                           handleOnlineAction({ action: 'play', tileIndex: idx, side: 'right' });
                         }}
                       >
@@ -2468,7 +2962,10 @@ export default function DominoesEasterEggModal({
                     <button
                       type="button"
                       className="d2-btn"
-                      onClick={() => handleOnlineAction({ action: 'draw' })}
+                      onClick={() => {
+                        triggerHaptic(12);
+                        handleOnlineAction({ action: 'draw' });
+                      }}
                     >
                       Draw
                     </button>
@@ -2476,7 +2973,10 @@ export default function DominoesEasterEggModal({
                     <button
                       type="button"
                       className="d2-btn"
-                      onClick={() => handleOnlineAction({ action: 'pass' })}
+                      onClick={() => {
+                        triggerHaptic(12);
+                        handleOnlineAction({ action: 'pass' });
+                      }}
                     >
                       Pass
                     </button>

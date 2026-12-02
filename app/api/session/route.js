@@ -125,10 +125,16 @@ export async function POST(req) {
     });
 
     if (type === 'pomodoro' && data && typeof data === 'object') {
-      const remainingSec = Number(data.remainingSec || data.initialTime || 0);
-      if (remainingSec > 10) {
-        const endTimeSec = Math.floor(Date.now() / 1000) + remainingSec;
-        schedulePomodoroEnd(updatedUser.id, endTimeSec).catch(() => {});
+      const nowSec = Math.floor(Date.now() / 1000);
+      const explicitEnd = Number(data.endTime || 0);
+      const fallbackRem = Number(data.remainingSec || data.initialTime || 0);
+      const endTimeSec = explicitEnd > nowSec + 5 ? explicitEnd : (nowSec + fallbackRem);
+      if (endTimeSec > nowSec + 5) {
+        schedulePomodoroEnd(updatedUser.id, endTimeSec, {
+          phase: data.phase,
+          step: data.step,
+          breakMins: data.breakMins,
+        }).catch(() => {});
       }
     } else {
       cancelPomodoroPush(updatedUser.id).catch(() => {});

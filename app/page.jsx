@@ -42,7 +42,7 @@ const PushNotificationsCard = dynamic(() => import('../components/PushNotificati
 const CompleteProfileModal = dynamic(() => import('../components/CompleteProfileModal'), { ssr: false });
 import { NotificationGateModal, PreLoginWelcomeTourModal, PostLoginQuickTourModal } from '../components/OnboardingFlowModals';
 import DominoesEasterEggModal from '../components/DominoesEasterEggModal';
-import { showLocalNotification } from '../lib/localNotifications';
+import { showLocalNotification, requestNotificationPermission } from '../lib/localNotifications';
 import { HABIT_PRESETS, getLocalizedPreset } from '../lib/habitPresets';
 import { guideSections } from '../lib/guideContent';
 import { getDisplayFriend, formatBriefActivity, getActivityBadge, getSafeTrackArt, getIslandDetails, PRESENCE_PRESETS } from '../lib/friendsPresets';
@@ -1341,6 +1341,7 @@ function AppContent({ isPreview = false }) {
   const [isPostLoginTourOpen, setIsPostLoginTourOpen] = useState(false);
   const [showVersionEasterEgg, setShowVersionEasterEgg] = useState(false);
   const [invitedDominoRoomId, setInvitedDominoRoomId] = useState(null);
+  const [invitedDominoCode, setInvitedDominoCode] = useState(null);
   const versionTapRef = useRef({ count: 0, timer: null });
 
   const handleVersionEasterEggTap = () => {
@@ -1352,6 +1353,7 @@ function AppContent({ isPreview = false }) {
       state.timer = null;
       haptic('success');
       setInvitedDominoRoomId(null);
+      setInvitedDominoCode(null);
       setShowVersionEasterEgg(true);
       return;
     }
@@ -1577,6 +1579,42 @@ function AppContent({ isPreview = false }) {
   const [pomodoroFlipSignal, setPomodoroFlipSignal] = useState(0);
   const pomodoroAutoStartRef = useRef(false);
   const [editMinutes, setEditMinutes] = useState(25);
+  const [pomodoroAlertBanner, setPomodoroAlertBanner] = useState(null);
+  const [pomodoroPhase, setPomodoroPhase] = useState(() => {
+    if (typeof window !== 'undefined') {
+      try {
+        const saved = JSON.parse(localStorage.getItem('daybase_active_pomodoro') || 'null');
+        if (saved?.phase === 'break' || saved?.phase === 'focus') return saved.phase;
+      } catch (e) {}
+    }
+    return 'focus';
+  }); // 'focus' | 'break'
+  const [pomodoroFocusDuration, setPomodoroFocusDuration] = useState(() => {
+    if (typeof window !== 'undefined') {
+      try {
+        const saved = JSON.parse(localStorage.getItem('daybase_active_pomodoro') || 'null');
+        if (saved?.focusDuration) return saved.focusDuration;
+        const savedFocus = parseInt(localStorage.getItem('daybase_pomodoro_focus_duration') || '', 10);
+        if (Number.isFinite(savedFocus) && savedFocus >= 60) return savedFocus;
+        if (saved?.initialTime && saved?.phase !== 'break') return saved.initialTime;
+      } catch (e) {}
+    }
+    return 25 * 60;
+  });
+
+  // Proportional break duration: 10m->2m, 20m->4m, 25m->5m, 30m->6m, 45m->10m, 60m->15m
+  const getPomodoroBreakSeconds = useCallback((focusSec) => {
+    const focusMins = Math.max(1, Math.round((focusSec || 25 * 60) / 60));
+    let breakMins;
+    if (focusMins <= 25) {
+      breakMins = Math.max(1, Math.round(focusMins / 5));
+    } else if (focusMins <= 60) {
+      breakMins = Math.floor(5 + ((focusMins - 25) / 35) * 10);
+    } else {
+      breakMins = Math.min(30, Math.round(focusMins / 4));
+    }
+    return Math.max(1, breakMins) * 60;
+  }, []);
   const [pomodoroInitialTime, setPomodoroInitialTime] = useState(() => {
     if (typeof window !== 'undefined') {
       try {
@@ -2334,7 +2372,17 @@ function AppContent({ isPreview = false }) {
         const cleanUrl = window.location.pathname;
         window.history.replaceState({}, '', cleanUrl);
         if (dominoRoom) {
+          setInvitedDominoCode(null);
           setInvitedDominoRoomId(dominoRoom);
+          setShowVersionEasterEgg(true);
+        }
+      } else if (params.get('dominoCode')) {
+        const dominoCode = params.get('dominoCode').replace(/\D/g, '').slice(0, 4);
+        const cleanUrl = window.location.pathname;
+        window.history.replaceState({}, '', cleanUrl);
+        if (dominoCode.length === 4) {
+          setInvitedDominoRoomId(null);
+          setInvitedDominoCode(dominoCode);
           setShowVersionEasterEgg(true);
         }
       }
@@ -2941,8 +2989,16 @@ function AppContent({ isPreview = false }) {
               const remaining = authoritative.activeSessionData.endTime - now;
               clearLocalFlight();
               if (remaining > 0) {
-                setPomodoroInitialTime(authoritative.activeSessionData.initialTime || 25 * 60);
+                const syncedPhase = authoritative.activeSessionData.phase === 'break' ? 'break' : 'focus';
+                const syncedInit = authoritative.activeSessionData.initialTime || 25 * 60;
+                const syncedFocusDur = authoritative.activeSessionData.focusDuration || (syncedPhase === 'focus' ? syncedInit : pomodoroFocusDuration);
+                setPomodoroPhase(syncedPhase);
+                setPomodoroFocusDuration(syncedFocusDur);
+                setPomodoroInitialTime(syncedInit);
                 setPomodoroTime(remaining);
+                if (authoritative.activeSessionData.step) {
+                  setPomodoroSessionStep(authoritative.activeSessionData.step);
+                }
                 if (authoritative.activeSessionData.taskName) {
                   setActivePomodoroTask(prev => ({ ...prev, name: authoritative.activeSessionData.taskName }));
                 }
@@ -3026,6 +3082,7 @@ function AppContent({ isPreview = false }) {
       'daybase_pomodoro_last_active',
       'daybase_flight_last_active',
       'daybase_pomodoro_session_step',
+      'daybase_pomodoro_focus_duration',
       'daybase_pomodoro_tasks_v1',
       'trackert_finished_tickets_v1',
       'daybase_finishedTickets',
@@ -4571,8 +4628,80 @@ function AppContent({ isPreview = false }) {
     } catch(e) {}
   };
 
-  // --- Pomodoro Timer Effect ---
+  // Loud, clear multi-harmonic bell alarm for Focus & Break completion
+  const playPomodoroAlarm = useCallback((completedPhase = 'focus') => {
+    try {
+      if (typeof navigator !== 'undefined' && navigator.vibrate) {
+        navigator.vibrate([260, 100, 260, 100, 380]);
+      }
+      const ctx = getAudioCtx();
+      if (!ctx) return;
+      if (ctx.state === 'suspended') {
+        ctx.resume().catch(() => {});
+      }
+
+      const master = ctx.createGain();
+      master.gain.setValueAtTime(0.88, ctx.currentTime);
+      master.connect(ctx.destination);
+
+      const strikeBell = (freq, startOffset, dur, peak = 0.72) => {
+        const start = ctx.currentTime + startOffset;
+        // Fundamental tone (triangle for crisp audible presence even on phone speakers)
+        const osc1 = ctx.createOscillator();
+        const g1 = ctx.createGain();
+        osc1.type = 'triangle';
+        osc1.frequency.setValueAtTime(freq, start);
+        g1.gain.setValueAtTime(0.001, start);
+        g1.gain.linearRampToValueAtTime(peak, start + 0.015);
+        g1.gain.exponentialRampToValueAtTime(0.001, start + dur);
+        osc1.connect(g1);
+        g1.connect(master);
+        osc1.start(start);
+        osc1.stop(start + dur + 0.02);
+
+        // Bright octave overtone (sine for clean bell clarity)
+        const osc2 = ctx.createOscillator();
+        const g2 = ctx.createGain();
+        osc2.type = 'sine';
+        osc2.frequency.setValueAtTime(freq * 2, start);
+        g2.gain.setValueAtTime(0.001, start);
+        g2.gain.linearRampToValueAtTime(peak * 0.42, start + 0.012);
+        g2.gain.exponentialRampToValueAtTime(0.001, start + dur * 0.75);
+        osc2.connect(g2);
+        g2.connect(master);
+        osc2.start(start);
+        osc2.stop(start + dur * 0.78);
+      };
+
+      if (completedPhase === 'break') {
+        // Crisp double chime repeated twice -> time to return to focus
+        [0, 0.85].forEach((rep) => {
+          strikeBell(783.99, rep + 0.0, 0.45, 0.75);  // G5
+          strikeBell(1046.5, rep + 0.18, 0.65, 0.85); // C6
+        });
+      } else {
+        // Bright ascending 4-note resonant bell phrase repeated twice -> round complete
+        [0, 1.05].forEach((rep) => {
+          strikeBell(523.25, rep + 0.0, 0.42, 0.68);  // C5
+          strikeBell(659.25, rep + 0.14, 0.42, 0.72); // E5
+          strikeBell(783.99, rep + 0.28, 0.46, 0.78); // G5
+          strikeBell(1046.5, rep + 0.42, 0.72, 0.88); // C6
+        });
+      }
+    } catch (e) {}
+  }, []);
+
+  // --- Pomodoro Timer Effect (StrictMode-safe: side-effects run cleanly outside state updater) ---
   const pomodoroLastTickRef = useRef(null);
+  const pomodoroTimeRef = useRef(pomodoroTime);
+  const pomodoroPhaseRef = useRef(pomodoroPhase);
+  const pomodoroSessionStepRef = useRef(pomodoroSessionStep);
+  const pomodoroFocusDurationRef = useRef(pomodoroFocusDuration);
+  pomodoroTimeRef.current = pomodoroTime;
+  pomodoroPhaseRef.current = pomodoroPhase;
+  pomodoroSessionStepRef.current = pomodoroSessionStep;
+  pomodoroFocusDurationRef.current = pomodoroFocusDuration;
+
   useEffect(() => {
     if (!isTimerRunning) {
       pomodoroLastTickRef.current = null;
@@ -4589,70 +4718,96 @@ function AppContent({ isPreview = false }) {
       
       if (deltaSecs >= 1) {
         pomodoroLastTickRef.current = now - (deltaMs % 1000); // preserve remainder
-        
-        setPomodoroTime(t => {
-          const newT = t - deltaSecs;
-          if (newT <= 0) {
-            setIsTimerRunning(false); 
-            haptic('heavy');
-            showLocalNotification(
-              'Focus Session Complete',
-              {
-                body: 'Great job! Your focus time is done, take a well-deserved break.',
-                tag: 'pomodoro_complete',
-              }
-            );
-            setPomodoroSessionStep(prev => {
-              const next = prev >= 4 ? 1 : prev + 1;
-              if (typeof window !== 'undefined') localStorage.setItem('daybase_pomodoro_session_step', next.toString());
-              return next;
-            });
-            try {
-              const ctx = getAudioCtx();
-              if (ctx) {
-                const playNote = (freq, start, dur, vol = 0.15) => {
-                  const osc = ctx.createOscillator();
-                  const gain = ctx.createGain();
-                  osc.type = 'sine';
-                  osc.frequency.setValueAtTime(freq, ctx.currentTime + start);
-                  gain.gain.setValueAtTime(vol, ctx.currentTime + start);
-                  gain.gain.exponentialRampToValueAtTime(0.001, ctx.currentTime + start + dur);
-                  osc.connect(gain);
-                  gain.connect(ctx.destination);
-                  osc.start(ctx.currentTime + start);
-                  osc.stop(ctx.currentTime + start + dur);
-                };
-                playNote(523, 0, 0.25); playNote(659, 0.15, 0.25); playNote(784, 0.30, 0.25); playNote(1047, 0.45, 0.5);
-              }
-            } catch(e) {}
-            setTimeout(() => alert(t('focusComplete') || "Focus Session Completed! Time for a break."), 100);
-            return 0;
-          }
-          return newT;
-        });
+        const activePhase = pomodoroPhaseRef.current;
+        const prevT = pomodoroTimeRef.current;
+        const creditedSecs = Math.min(deltaSecs, Math.max(0, prevT));
+        const newT = prevT - deltaSecs;
 
-        // Add accurately to global focus time
-        const todayStr = getFormatDateStr(new Date());
-        setFocusTimeData(prev => {
-          const updated = { ...prev, [todayStr]: (prev[todayStr] || 0) + deltaSecs };
-          localStorage.setItem('daybase_focusTime_v4', JSON.stringify(updated));
-          return updated;
-        });
+        // Only credit focus time during focus phase (not during breaks)
+        if (activePhase === 'focus' && creditedSecs > 0) {
+          const todayStr = getFormatDateStr(new Date());
+          setFocusTimeData(prev => {
+            const updated = { ...prev, [todayStr]: (prev[todayStr] || 0) + creditedSecs };
+            localStorage.setItem('daybase_focusTime_v4', JSON.stringify(updated));
+            return updated;
+          });
 
-        // Add accurately to named Pomodoro Task
-        setPomodoroTasksData(prev => {
-          if (!activePomodoroTask.name) return prev;
-          const updated = { ...prev };
-          if (!updated[todayStr]) updated[todayStr] = [];
-          const existingIdx = updated[todayStr].findIndex(tk => tk.name === activePomodoroTask.name && tk.color === activePomodoroTask.color);
-          if (existingIdx > -1) {
-             updated[todayStr][existingIdx].timeSpent += deltaSecs;
+          setPomodoroTasksData(prev => {
+            if (!activePomodoroTask.name) return prev;
+            const updated = { ...prev };
+            if (!updated[todayStr]) updated[todayStr] = [];
+            const existingIdx = updated[todayStr].findIndex(tk => tk.name === activePomodoroTask.name && tk.color === activePomodoroTask.color);
+            if (existingIdx > -1) {
+               updated[todayStr][existingIdx].timeSpent += creditedSecs;
+            } else {
+               updated[todayStr].push({ name: activePomodoroTask.name, color: activePomodoroTask.color, timeSpent: creditedSecs });
+            }
+            localStorage.setItem('daybase_pomodoro_tasks_v1', JSON.stringify(updated));
+            return updated;
+          });
+        }
+
+        if (newT <= 0) {
+          setIsTimerRunning(false);
+          isPomodoroZenRef.current = false;
+          setIsPomodoroZen(false);
+          haptic('heavy');
+          playPomodoroAlarm(activePhase);
+
+          const curStep = pomodoroSessionStepRef.current || 1;
+          const focusSecs = pomodoroFocusDurationRef.current || (25 * 60);
+
+          if (activePhase === 'focus') {
+            if (curStep < 4) {
+              const breakSecs = getPomodoroBreakSeconds(focusSecs);
+              const breakMins = Math.round(breakSecs / 60);
+              const msg = `Round ${curStep}/4 done · ${breakMins}m break ready`;
+              showLocalNotification('Focus Round Complete', {
+                body: `Round ${curStep}/4 done! Time for your ${breakMins}m break.`,
+                tag: 'pomodoro-focus-end',
+                skipSound: true,
+              });
+              setPomodoroAlertBanner(msg);
+              setPomodoroPhase('break');
+              setPomodoroInitialTime(breakSecs);
+              pomodoroTimeRef.current = breakSecs;
+              setPomodoroTime(breakSecs);
+            } else {
+              const msg = 'Full 4-round cycle complete';
+              showLocalNotification('Full Pomodoro Cycle Complete', {
+                body: 'All 4 focus rounds done! Ready for a fresh cycle whenever you are.',
+                tag: 'pomodoro-cycle-end',
+                skipSound: true,
+              });
+              setPomodoroAlertBanner(msg);
+              setPomodoroSessionStep(1);
+              if (typeof window !== 'undefined') localStorage.setItem('daybase_pomodoro_session_step', '1');
+              setPomodoroPhase('focus');
+              setPomodoroInitialTime(focusSecs);
+              pomodoroTimeRef.current = focusSecs;
+              setPomodoroTime(focusSecs);
+            }
           } else {
-             updated[todayStr].push({ name: activePomodoroTask.name, color: activePomodoroTask.color, timeSpent: deltaSecs });
+            const nextStep = curStep >= 4 ? 1 : curStep + 1;
+            const msg = `Break over · Ready for Focus ${nextStep}/4`;
+            showLocalNotification('Break Complete', {
+              body: `Break is over — ready for focus round ${nextStep} of 4.`,
+              tag: 'pomodoro-break-end',
+              skipSound: true,
+            });
+            setPomodoroAlertBanner(msg);
+            setPomodoroSessionStep(nextStep);
+            if (typeof window !== 'undefined') localStorage.setItem('daybase_pomodoro_session_step', nextStep.toString());
+            setPomodoroPhase('focus');
+            setPomodoroInitialTime(focusSecs);
+            pomodoroTimeRef.current = focusSecs;
+            setPomodoroTime(focusSecs);
           }
-          localStorage.setItem('daybase_pomodoro_tasks_v1', JSON.stringify(updated));
-          return updated;
-        });
+          return;
+        }
+
+        pomodoroTimeRef.current = newT;
+        setPomodoroTime(newT);
       }
     };
 
@@ -4664,7 +4819,14 @@ function AppContent({ isPreview = false }) {
       window.removeEventListener('visibilitychange', tick);
       window.removeEventListener('focus', tick);
     };
-  }, [isTimerRunning, activePomodoroTask, t]);
+  }, [isTimerRunning, activePomodoroTask, getPomodoroBreakSeconds, playPomodoroAlarm]);
+
+  // Auto-dismiss Pomodoro completion banner after 10s
+  useEffect(() => {
+    if (!pomodoroAlertBanner) return;
+    const tmr = setTimeout(() => setPomodoroAlertBanner(null), 10000);
+    return () => clearTimeout(tmr);
+  }, [pomodoroAlertBanner]);
 
   // --- Pomodoro Zen Mode (Auto-hide UI & enlarge sandglass after 4s idle while running) ---
   useEffect(() => {
@@ -4749,10 +4911,17 @@ function AppContent({ isPreview = false }) {
   useEffect(() => {
     if (!isMounted) return;
     if (isTimerRunning) {
-      const endTime = Math.floor(Date.now() / 1000) + pomodoroTime;
+      const remSec = Math.max(1, pomodoroTimeRef.current || pomodoroTime);
+      const endTime = Math.floor(Date.now() / 1000) + remSec;
+      const focusSecs = pomodoroFocusDuration || (25 * 60);
+      const breakMins = Math.max(1, Math.round(getPomodoroBreakSeconds(focusSecs) / 60));
       const data = { 
         endTime, 
+        remainingSec: remSec,
         initialTime: pomodoroInitialTime, 
+        focusDuration: focusSecs,
+        phase: pomodoroPhase,
+        breakMins,
         taskName: activePomodoroTask?.name || '',
         step: pomodoroSessionStep || 1,
         totalCycles: 4
@@ -4760,7 +4929,7 @@ function AppContent({ isPreview = false }) {
       if (typeof window !== 'undefined') {
         localStorage.setItem('daybase_active_pomodoro', JSON.stringify(data));
       }
-      if (isCloudLoaded && user && !isPreview && syncSessionRef.current.lastSyncedType !== 'pomodoro') {
+      if (isCloudLoaded && user && !isPreview) {
         lastLocalSessionActionAtRef.current = Date.now();
         syncSessionRef.current.lastSyncedType = 'pomodoro';
         apiFetch('/api/session', { 
@@ -4778,7 +4947,7 @@ function AppContent({ isPreview = false }) {
         apiFetch('/api/session', { method: 'POST', body: JSON.stringify({ type: null, data: null }) }).catch(() => {});
       }
     }
-  }, [isTimerRunning, isMounted, isCloudLoaded, user, isPreview]);
+  }, [isTimerRunning, pomodoroPhase, pomodoroSessionStep, pomodoroInitialTime, pomodoroFocusDuration, isMounted, isCloudLoaded, user, isPreview, getPomodoroBreakSeconds]);
 
   useEffect(() => {
     if (!isMounted) return;
@@ -4835,6 +5004,8 @@ function AppContent({ isPreview = false }) {
       const remSec = sessionData?.remainingSec != null ? sessionData.remainingSec : initTime;
       const tName = sessionData?.taskName || (friendName ? (lang === 'ar' ? `جلسة تركيز مع ${friendName}` : `Focus with ${friendName}`) : (lang === 'ar' ? 'جلسة تركيز' : 'Focus Session'));
 
+      setPomodoroPhase('focus');
+      setPomodoroFocusDuration(initTime);
       setPomodoroInitialTime(initTime);
       setPomodoroTime(remSec);
       setActivePomodoroTask({ name: tName, color: '#FF9F0A' });
@@ -8962,6 +9133,54 @@ function AppContent({ isPreview = false }) {
             const formattedTime = `${String(minsPart).padStart(2, '0')}:${String(secsPart).padStart(2, '0')}`;
             const isFinished = pomodoroTime <= 0;
 
+            const focusSecs = pomodoroFocusDuration || (25 * 60);
+            const focusMins = Math.max(1, Math.round(focusSecs / 60));
+            const breakSecs = getPomodoroBreakSeconds(focusSecs);
+            const breakMins = Math.max(1, Math.round(breakSecs / 60));
+            const curStep = Math.min(4, Math.max(1, pomodoroSessionStep || 1));
+            const isBreak = pomodoroPhase === 'break';
+
+            // 7-slot full Pomodoro cycle: Focus 1 (0) · Break 1 (1) · Focus 2 (2) · Break 2 (3) · Focus 3 (4) · Break 3 (5) · Focus 4 (6)
+            const activeSlotIndex = isBreak ? ((curStep - 1) * 2 + 1) : ((curStep - 1) * 2);
+            const activeProgressPct = pomodoroInitialTime > 0
+              ? Math.min(100, Math.max(0, ((pomodoroInitialTime - pomodoroTime) / pomodoroInitialTime) * 100))
+              : 0;
+
+            const CYCLE_SLOTS = [
+              { idx: 0, type: 'focus', step: 1, label: `Focus 1 · ${focusMins}m` },
+              { idx: 1, type: 'break', step: 1, label: `Break · ${breakMins}m` },
+              { idx: 2, type: 'focus', step: 2, label: `Focus 2 · ${focusMins}m` },
+              { idx: 3, type: 'break', step: 2, label: `Break · ${breakMins}m` },
+              { idx: 4, type: 'focus', step: 3, label: `Focus 3 · ${focusMins}m` },
+              { idx: 5, type: 'break', step: 3, label: `Break · ${breakMins}m` },
+              { idx: 6, type: 'focus', step: 4, label: `Focus 4 · ${focusMins}m` },
+            ];
+
+            const handleSelectCycleSlot = (slot) => {
+              if (isPomodoroZen) return;
+              haptic('light');
+              setPomodoroAlertBanner(null);
+              setIsTimerRunning(false);
+              setPomodoroSessionStep(slot.step);
+              if (typeof window !== 'undefined') localStorage.setItem('daybase_pomodoro_session_step', String(slot.step));
+              setPomodoroPhase(slot.type);
+              const nextSecs = slot.type === 'break' ? breakSecs : focusSecs;
+              setPomodoroInitialTime(nextSecs);
+              setPomodoroTime(nextSecs);
+            };
+
+            const handleSkipBreak = () => {
+              haptic('light');
+              setPomodoroAlertBanner(null);
+              setIsTimerRunning(false);
+              const nextStep = curStep >= 4 ? 1 : curStep + 1;
+              setPomodoroSessionStep(nextStep);
+              if (typeof window !== 'undefined') localStorage.setItem('daybase_pomodoro_session_step', String(nextStep));
+              setPomodoroPhase('focus');
+              setPomodoroInitialTime(focusSecs);
+              setPomodoroTime(focusSecs);
+            };
+
             const taskChips = Array.from(new Set([
               ...(dailyTasks || [])
                 .filter(tk => tk && typeof tk.text === 'string' && tk.text.trim() && !tk.deleted && !tk.completed && !tk.name?.includes('✈'))
@@ -8973,6 +9192,7 @@ function AppContent({ isPreview = false }) {
 
             const handleFlipPomodoro = (autoStart = false) => {
               haptic('light');
+              setPomodoroAlertBanner(null);
               setIsTimerRunning(false);
               pomodoroAutoStartRef.current = autoStart;
               setPomodoroFlipSignal(s => s + 1);
@@ -8980,7 +9200,14 @@ function AppContent({ isPreview = false }) {
 
             const handleTogglePomodoro = () => {
               haptic('light');
-              getAudioCtx();
+              setPomodoroAlertBanner(null);
+              const ctx = getAudioCtx();
+              if (ctx && ctx.state === 'suspended') {
+                ctx.resume().catch(() => {});
+              }
+              if (typeof window !== 'undefined' && 'Notification' in window && Notification.permission === 'default') {
+                requestNotificationPermission().catch(() => {});
+              }
               if (pomodoroTime <= 0) {
                 handleFlipPomodoro(true);
                 return;
@@ -8991,7 +9218,11 @@ function AppContent({ isPreview = false }) {
             const handleApplyCustomMins = () => {
               const parsed = Math.max(1, Math.min(120, parseInt(editMinutes, 10) || 25));
               const secs = parsed * 60;
+              setPomodoroAlertBanner(null);
               setIsTimerRunning(false);
+              setPomodoroPhase('focus');
+              setPomodoroFocusDuration(secs);
+              if (typeof window !== 'undefined') localStorage.setItem('daybase_pomodoro_focus_duration', String(secs));
               setPomodoroInitialTime(secs);
               setPomodoroTime(secs);
               setEditMinutes(parsed);
@@ -9071,12 +9302,12 @@ function AppContent({ isPreview = false }) {
                     </div>
                   </header>
 
-                  {/* Centerpiece — Open Canvas Floating Dot-Matrix Sandglass */}
+                  {/* Centerpiece — Open Canvas Floating Dot-Matrix Sandglass + Persistent 4-Dash/3-Break Cycle Rail */}
                   <main className="flex-1 flex flex-col items-center justify-center py-4">
                     <div
-                      className="will-change-transform transition-transform duration-700 ease-[cubic-bezier(0.22,1,0.36,1)]"
+                      className="flex flex-col items-center will-change-transform transition-transform duration-700 ease-[cubic-bezier(0.22,1,0.36,1)]"
                       style={{
-                        transform: isPomodoroZen ? 'translateY(88px) scale(1.36)' : 'translateY(0px) scale(1)',
+                        transform: isPomodoroZen ? 'translateY(64px) scale(1.26)' : 'translateY(0px) scale(1)',
                       }}
                     >
                       <DotMatrixSandglass
@@ -9095,6 +9326,75 @@ function AppContent({ isPreview = false }) {
                           }
                         }}
                       />
+
+                      {/* Complete Pomodoro Cycle Rail: Compact 4 Focus Dashes + 3 Proportional Break Dots */}
+                      <div
+                        className={`mt-4 flex items-center gap-1 transition-opacity duration-500 ${
+                          isPomodoroZen ? 'opacity-90 pointer-events-none' : 'opacity-100'
+                        }`}
+                        role="group"
+                        aria-label="Pomodoro cycle progress"
+                      >
+                        {CYCLE_SLOTS.map((slot) => {
+                          const isCompleted = slot.idx < activeSlotIndex;
+                          const isCurrent = slot.idx === activeSlotIndex;
+
+                          if (slot.type === 'focus') {
+                            return (
+                              <button
+                                key={slot.idx}
+                                type="button"
+                                onClick={() => handleSelectCycleSlot(slot)}
+                                title={slot.label}
+                                aria-label={slot.label}
+                                className="py-1.5 px-0 flex items-center cursor-pointer group"
+                              >
+                                <span className="relative block w-4 h-[3.5px] rounded-full bg-white/16 overflow-hidden">
+                                  {isCompleted && (
+                                    <span className="absolute inset-0 bg-white rounded-full" />
+                                  )}
+                                  {isCurrent && (
+                                    <span
+                                      className="absolute inset-y-0 left-0 bg-white rounded-full transition-[width] duration-700 ease-linear"
+                                      style={{ width: `${Math.max(22, Math.round(activeProgressPct))}%` }}
+                                    />
+                                  )}
+                                </span>
+                              </button>
+                            );
+                          }
+
+                          return (
+                            <button
+                              key={slot.idx}
+                              type="button"
+                              onClick={() => handleSelectCycleSlot(slot)}
+                              title={slot.label}
+                              aria-label={slot.label}
+                              className="py-1.5 px-0 flex items-center cursor-pointer group"
+                            >
+                              <span
+                                className={`block rounded-full transition-all duration-300 ${
+                                  isCurrent
+                                    ? 'w-[5px] h-[5px] bg-white ring-[1.5px] ring-white/30'
+                                    : isCompleted
+                                    ? 'w-[3.5px] h-[3.5px] bg-white/80'
+                                    : 'w-[3.5px] h-[3.5px] bg-white/24 group-hover:bg-white/55'
+                                }`}
+                              />
+                            </button>
+                          );
+                        })}
+                      </div>
+
+                      {/* Subtle Zen-only status readout right below the cycle rail */}
+                      <div
+                        className={`font-mono text-[11px] tracking-[0.06em] text-white/35 tabular-nums transition-opacity duration-500 ${
+                          isPomodoroZen ? 'opacity-100 mt-1.5 h-4' : 'opacity-0 h-0 overflow-hidden'
+                        }`}
+                      >
+                        {isBreak ? `Break · ${formattedTime}` : formattedTime}
+                      </div>
                     </div>
 
                     {/* Controls & Readout Block (dissolves smoothly in Zen Mode) */}
@@ -9103,32 +9403,40 @@ function AppContent({ isPreview = false }) {
                         isPomodoroZen ? 'opacity-0 pointer-events-none' : 'opacity-100'
                       }`}
                     >
+                      {/* Monochrome Round/Break Completion Banner */}
+                      {pomodoroAlertBanner && (
+                        <button
+                          type="button"
+                          onClick={() => setPomodoroAlertBanner(null)}
+                          className="mt-2 px-3 py-1 rounded-full border border-white/20 bg-white/[0.06] font-mono text-[11px] text-white/85 tracking-wide animate-in fade-in duration-200 cursor-pointer"
+                        >
+                          {pomodoroAlertBanner}
+                        </button>
+                      )}
                       {/* Time Readout */}
                       <div
                         role="timer"
                         aria-live="off"
-                        className="mt-4 font-mono text-[46px] font-light tracking-[-0.02em] leading-none text-white tabular-nums"
+                        className="mt-3 font-mono text-[46px] font-light tracking-[-0.02em] leading-none text-white tabular-nums"
                       >
                         {formattedTime}
                       </div>
 
-                      {/* Subtle 4-cycle progress dots */}
-                      <div className="mt-3 flex items-center gap-1.5">
-                        {[1, 2, 3, 4].map((dot) => (
-                          <span
-                            key={dot}
-                            className={`h-1.5 rounded-full transition-colors ${
-                              dot <= (pomodoroSessionStep || 1)
-                                ? 'w-3.5 bg-white'
-                                : 'w-1.5 bg-white/20'
-                            }`}
-                          />
-                        ))}
-                      </div>
-
-                      {/* Minimal Inline Task Selector */}
+                      {/* Phase / Inline Task Selector */}
                       <div className="mt-3 w-full max-w-[290px] flex flex-col items-center">
-                        {isEditingPomodoroTask ? (
+                        {isBreak ? (
+                          <div className="flex items-center gap-2.5 text-[12px] font-mono">
+                            <span className="text-white/60">Break · {breakMins}m</span>
+                            <span className="text-white/20">·</span>
+                            <button
+                              type="button"
+                              onClick={handleSkipBreak}
+                              className="text-white/45 hover:text-white transition-colors cursor-pointer"
+                            >
+                              Skip
+                            </button>
+                          </div>
+                        ) : isEditingPomodoroTask ? (
                           <div className="w-full flex flex-col gap-2.5 animate-in fade-in duration-150">
                             <div className="flex items-center gap-2 border-b border-white/25 pb-1">
                               <input
@@ -9182,11 +9490,11 @@ function AppContent({ isPreview = false }) {
                         )}
                       </div>
 
-                      {/* Minimal Duration Presets (Scales Sand Volume Live) */}
-                      <div className="mt-6 h-9 flex items-center justify-center">
+                      {/* Minimal Duration Presets (Scales Focus Sand & Break Duration Live) */}
+                      <div className="mt-5 flex flex-col items-center gap-1.5 min-h-[48px] justify-center">
                         {isTimerRunning ? (
                           <span className="font-mono text-[12px] text-white/35 tabular-nums">
-                            {Math.round(pomodoroInitialTime / 60)} min
+                            {isBreak ? `${breakMins}m break` : `${focusMins}m focus · ${breakMins}m break`}
                           </span>
                         ) : isEditingPomodoro ? (
                           <div className="flex items-center gap-2">
@@ -9216,48 +9524,57 @@ function AppContent({ isPreview = false }) {
                             </button>
                           </div>
                         ) : (
-                          <div className="flex items-center gap-1">
-                            {PRESETS.map((m) => {
-                              const isActive = Math.round(pomodoroInitialTime / 60) === m;
-                              return (
-                                <button
-                                  key={m}
-                                  type="button"
-                                  onClick={() => {
-                                    haptic('light');
-                                    const secs = m * 60;
-                                    setPomodoroInitialTime(secs);
-                                    setPomodoroTime(secs);
-                                    setEditMinutes(m);
-                                  }}
-                                  className={`h-8 px-2.5 rounded-full font-mono text-[12px] tabular-nums transition-colors cursor-pointer ${
-                                    isActive
-                                      ? 'bg-white text-black font-medium'
-                                      : 'text-white/40 hover:text-white'
-                                  }`}
-                                >
-                                  {m}
-                                </button>
-                              );
-                            })}
-                            <button
-                              type="button"
-                              onClick={() => {
-                                setEditMinutes(Math.round(pomodoroInitialTime / 60));
-                                setIsEditingPomodoro(true);
-                              }}
-                              title="Custom minutes"
-                              aria-label="Custom minutes"
-                              className="h-8 px-2.5 rounded-full font-mono text-[12px] text-white/35 hover:text-white transition-colors cursor-pointer"
-                            >
-                              +
-                            </button>
-                          </div>
+                          <>
+                            <div className="flex items-center gap-1">
+                              {PRESETS.map((m) => {
+                                const isActive = !isBreak && focusMins === m;
+                                return (
+                                  <button
+                                    key={m}
+                                    type="button"
+                                    onClick={() => {
+                                      haptic('light');
+                                      setPomodoroAlertBanner(null);
+                                      const secs = m * 60;
+                                      setPomodoroPhase('focus');
+                                      setPomodoroFocusDuration(secs);
+                                      if (typeof window !== 'undefined') localStorage.setItem('daybase_pomodoro_focus_duration', String(secs));
+                                      setPomodoroInitialTime(secs);
+                                      setPomodoroTime(secs);
+                                      setEditMinutes(m);
+                                    }}
+                                    className={`h-8 px-2.5 rounded-full font-mono text-[12px] tabular-nums transition-colors cursor-pointer ${
+                                      isActive
+                                        ? 'bg-white text-black font-medium'
+                                        : 'text-white/40 hover:text-white'
+                                    }`}
+                                  >
+                                    {m}
+                                  </button>
+                                );
+                              })}
+                              <button
+                                type="button"
+                                onClick={() => {
+                                  setEditMinutes(focusMins);
+                                  setIsEditingPomodoro(true);
+                                }}
+                                title="Custom minutes"
+                                aria-label="Custom minutes"
+                                className="h-8 px-2.5 rounded-full font-mono text-[12px] text-white/35 hover:text-white transition-colors cursor-pointer"
+                              >
+                                +
+                              </button>
+                            </div>
+                            <span className="font-mono text-[11px] text-white/30 tabular-nums">
+                              {focusMins}m focus · {breakMins}m break
+                            </span>
+                          </>
                         )}
                       </div>
 
                       {/* Primary Controls — Physical Flip + Start/Pause + Ambient Sounds */}
-                      <div className="mt-6 flex items-center gap-3">
+                      <div className="mt-5 flex items-center gap-3">
                         <button
                           type="button"
                           onClick={() => handleFlipPomodoro(false)}
@@ -9285,7 +9602,15 @@ function AppContent({ isPreview = false }) {
                           ) : (
                             <>
                               <Play size={15} strokeWidth={1.8} />
-                              <span>{isFinished ? 'Flip & start' : pomodoroTime < pomodoroInitialTime ? 'Resume' : t('start')}</span>
+                              <span>
+                                {isFinished
+                                  ? 'Flip & start'
+                                  : isBreak
+                                  ? (pomodoroTime < pomodoroInitialTime ? 'Resume' : 'Start break')
+                                  : pomodoroTime < pomodoroInitialTime
+                                  ? 'Resume'
+                                  : t('start')}
+                              </span>
                             </>
                           )}
                         </button>
@@ -11967,10 +12292,12 @@ function AppContent({ isPreview = false }) {
                   onClose={() => {
                     setShowVersionEasterEgg(false);
                     setInvitedDominoRoomId(null);
+                    setInvitedDominoCode(null);
                   }}
                   friends={friendsList}
                   isSignedIn={isSignedIn}
                   initialRoomId={invitedDominoRoomId}
+                  initialJoinCode={invitedDominoCode}
                 />,
                 document.body
               )}
