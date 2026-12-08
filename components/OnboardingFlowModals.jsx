@@ -97,7 +97,6 @@ export function PreLoginWelcomeTourModal() {
           />
         </div>
         <span className="inline-flex items-center gap-1.5 px-3 py-1 rounded-full bg-white/[0.05] border border-white/10 text-[11px] font-mono text-white/70">
-          <span className="w-1.5 h-1.5 rounded-full bg-emerald-400 animate-pulse" />
           <span>Personal Discipline OS</span>
         </span>
       </header>
@@ -107,8 +106,8 @@ export function PreLoginWelcomeTourModal() {
         <div className="w-full grid grid-cols-1 lg:grid-cols-12 gap-8 lg:gap-12 items-center">
           {/* Left Column: Brand Manifesto & Philosophy (No repeated tour text) */}
           <div className="lg:col-span-7 flex flex-col items-center lg:items-start text-center lg:text-left">
-            <div className="inline-flex items-center gap-2 px-3 py-1 rounded-lg bg-white/[0.04] border border-white/10 text-[11px] font-mono uppercase tracking-widest text-white/60 mb-4">
-              <span>Built for Deep Focus & Consistency</span>
+            <div className="inline-flex items-center gap-2 px-3 py-1 rounded-lg bg-white/[0.04] border border-white/10 text-[11px] font-mono text-white/60 mb-4">
+              <span>Built for deep focus and consistency</span>
             </div>
 
             <h1 className="text-3xl sm:text-5xl font-black text-white tracking-tight leading-[1.12] mb-3.5">
@@ -122,18 +121,18 @@ export function PreLoginWelcomeTourModal() {
             </p>
 
             {/* Minimalist Manifesto Pillars */}
-            <div className="w-full max-w-md grid grid-cols-3 gap-2.5">
-              <div className="p-3 rounded-2xl bg-[#111114] border border-white/[0.08] flex flex-col items-center lg:items-start gap-1">
-                <span className="text-xs font-mono font-bold text-white">01 · Clarity</span>
-                <span className="text-[11px] text-white/45 leading-snug">Zero clutter, pure dark aesthetic</span>
+            <div className="w-full max-w-md grid grid-cols-1 sm:grid-cols-3 gap-2.5">
+              <div className="p-3 rounded-2xl bg-[#111114] border border-white/[0.08] flex sm:flex-col items-center sm:items-start justify-between sm:justify-start gap-1">
+                <span className="text-xs font-mono font-semibold text-white whitespace-nowrap">01 · Clarity</span>
+                <span className="text-[11px] text-white/45 leading-snug">Zero clutter, pure dark UI</span>
               </div>
-              <div className="p-3 rounded-2xl bg-[#111114] border border-white/[0.08] flex flex-col items-center lg:items-start gap-1">
-                <span className="text-xs font-mono font-bold text-white">02 · Offline-First</span>
-                <span className="text-[11px] text-white/45 leading-snug">Instant local speed + cloud sync</span>
+              <div className="p-3 rounded-2xl bg-[#111114] border border-white/[0.08] flex sm:flex-col items-center sm:items-start justify-between sm:justify-start gap-1">
+                <span className="text-xs font-mono font-semibold text-white whitespace-nowrap">02 · Offline-first</span>
+                <span className="text-[11px] text-white/45 leading-snug">Local speed and cloud sync</span>
               </div>
-              <div className="p-3 rounded-2xl bg-[#111114] border border-white/[0.08] flex flex-col items-center lg:items-start gap-1">
-                <span className="text-xs font-mono font-bold text-white">03 · Free Forever</span>
-                <span className="text-[11px] text-white/45 leading-snug">No ads, no paywalls, $0</span>
+              <div className="p-3 rounded-2xl bg-[#111114] border border-white/[0.08] flex sm:flex-col items-center sm:items-start justify-between sm:justify-start gap-1">
+                <span className="text-xs font-mono font-semibold text-white whitespace-nowrap">03 · Free forever</span>
+                <span className="text-[11px] text-white/45 leading-snug">No ads, no paywalls</span>
               </div>
             </div>
           </div>
@@ -168,261 +167,105 @@ export function PreLoginWelcomeTourModal() {
 // ============================================================================
 const POST_LOGIN_TOUR_STEPS = [
   {
-    id: 'habits_guide',
-    badge: 'Step 1 of 8 · Manage Habits',
-    title: 'Add & Schedule Your Habits',
-    subtitle: 'Single, Checklist, Ready-Made Habits & Schedule Planner',
-    description: 'Tap Manage Habits (the pencil button at the bottom right) or Add Your First Habit. Choose Single or Checklist, pick Ready-Made Habits, or set frequency (Daily, Weekly), Activity Type (Lecture, Study, Workout, Exam, Meeting) & Custom Reminder.',
+    id: 'habits_tasks_guide',
+    badge: 'Step 1 of 4 · Daily Momentum',
+    title: 'Habits, Tasks & Emergency Shields',
+    subtitle: 'Manage habits, daily checklists & streak protection',
+    description:
+      'Add single or checklist habits with reminders and repeating intervals. Track one-off daily to-dos in Tasks, and earn 1 Emergency Shield per habit every 7-day streak to repair a missed day.',
     preview: (
       <div className="w-full p-3.5 rounded-2xl bg-[#141415] border border-white/10 flex flex-col gap-2 text-left">
-        <div className="flex items-center justify-between gap-2 pb-1.5 border-b border-white/[0.06]">
-          <div className="flex items-center gap-2 min-w-0">
-            <Edit2 size={14} className="text-white/80 shrink-0" />
-            <span className="text-xs font-bold text-white truncate">Manage Habits</span>
-          </div>
-          <span className="text-[10px] font-mono px-2 py-0.5 rounded-md bg-white/10 text-white shrink-0 whitespace-nowrap">
-            Single · Checklist
-          </span>
-        </div>
         <div className="p-2.5 rounded-xl bg-[#19191b] border border-white/10 flex items-center gap-2.5">
           <div className="w-8 h-8 rounded-xl bg-white text-black flex items-center justify-center shrink-0">
             <Plus size={16} strokeWidth={2.5} />
           </div>
           <div className="min-w-0">
-            <p className="text-xs font-bold text-white truncate">Add New Habit & Ready-Made Habits</p>
-            <p className="text-[11px] text-white/50 truncate">Create custom habits or 1-tap presets (Prayers, Adhkar, Workout)</p>
+            <p className="text-xs font-bold text-white truncate">Habits &amp; Ready-Made Presets</p>
+            <p className="text-[11px] text-white/50 truncate">Single, checklist, repeating intervals &amp; weekly schedule</p>
           </div>
         </div>
         <div className="p-2.5 rounded-xl bg-[#19191b] border border-white/10 flex items-center gap-2.5">
           <div className="w-8 h-8 rounded-xl bg-white/10 text-white flex items-center justify-center shrink-0">
-            <Calendar size={15} />
+            <ShieldAlert size={15} />
           </div>
           <div className="min-w-0">
-            <p className="text-xs font-bold text-white truncate">Schedule Planner & Activity Type</p>
-            <p className="text-[11px] text-white/50 truncate">Tag Lectures, Meetings or Exams with Time, Duration & Reminder</p>
+            <p className="text-xs font-bold text-white truncate">Emergency Shields</p>
+            <p className="text-[11px] text-white/50 truncate">Reach 7 days to unlock streak repair inside Settings</p>
           </div>
-        </div>
-      </div>
-    ),
-  },
-  {
-    id: 'daily_tasks_guide',
-    badge: "Step 2 of 8 · Today's Tasks",
-    title: "Today's Tasks & Automatic Rollover",
-    subtitle: 'Checklist icon in the bottom navigation bar',
-    description: "Use Today's Tasks for one-off daily to-dos and sub-items (toggle Checklist mode next to the input). Completed tasks clear overnight, while pending tasks automatically carry over to tomorrow so nothing is forgotten.",
-    preview: (
-      <div className="w-full p-3.5 rounded-2xl bg-[#141415] border border-white/10 flex flex-col gap-2 text-left">
-        <div className="flex items-center justify-between gap-2 pb-1.5 border-b border-white/[0.06]">
-          <div className="flex items-center gap-2 min-w-0">
-            <ListChecks size={15} className="text-white shrink-0" />
-            <span className="text-xs font-bold text-white truncate">Today&apos;s Tasks</span>
-          </div>
-          <span className="text-[10px] font-mono text-white/60 shrink-0 whitespace-nowrap">Checklist Mode</span>
-        </div>
-        <div className="p-2.5 rounded-xl bg-[#19191b] border border-white/10 flex items-center justify-between gap-2">
-          <div className="flex items-center gap-2.5 min-w-0">
-            <div className="w-5 h-5 rounded-md bg-white text-black flex items-center justify-center shrink-0">
-              <Check size={12} strokeWidth={3} />
-            </div>
-            <span className="text-xs text-white/40 line-through truncate">Submit Calculus Assignment</span>
-          </div>
-          <span className="text-[10px] font-mono px-2 py-0.5 rounded bg-white/[0.06] text-white/75 shrink-0 whitespace-nowrap">Clears Overnight</span>
-        </div>
-        <div className="p-2.5 rounded-xl bg-[#19191b] border border-white/15 flex items-center justify-between gap-2">
-          <div className="flex items-center gap-2.5 min-w-0">
-            <div className="w-5 h-5 rounded-md border border-white/30 shrink-0" />
-            <span className="text-xs text-white font-medium truncate">Review Lecture 4 Notes</span>
-          </div>
-          <span className="text-[10px] font-mono px-2 py-0.5 rounded bg-white text-black font-bold shrink-0 whitespace-nowrap">
-            Postponed
-          </span>
-        </div>
-      </div>
-    ),
-  },
-  {
-    id: 'mission_score_guide',
-    badge: 'Step 3 of 8 · Set Mission & Score',
-    title: 'Your Mission Card & Date Switcher',
-    subtitle: 'Top dashboard card & Yesterday / Today / Tomorrow picker',
-    description: 'Tap Set Mission on the top card to write your main goal. The progress bar and percentage show your live completion score for the active day. Tap the Day & Date header at the top-left anytime to switch between Yesterday, Today, or Tomorrow.',
-    preview: (
-      <div className="w-full p-3.5 rounded-2xl bg-[#141415] border border-white/10 flex flex-col gap-2.5 text-left">
-        <div className="p-3.5 rounded-2xl bg-white text-black flex flex-col gap-2 shadow-lg">
-          <div className="flex items-center justify-between">
-            <span className="text-[10px] font-mono uppercase tracking-wider font-bold opacity-60">Set Mission</span>
-            <Target size={14} />
-          </div>
-          <p className="text-sm font-black tracking-tight">Ace Finals & Stay Consistent</p>
-          <div className="flex items-center gap-3">
-            <div className="flex-1 h-1.5 bg-black/15 rounded-full overflow-hidden">
-              <div className="h-full bg-black w-3/4 rounded-full" />
-            </div>
-            <span className="text-xs font-mono font-bold">75%</span>
-          </div>
-        </div>
-        <p className="text-[11px] text-white/50 text-center">
-          Tap the date at the top-left to check Yesterday or plan Tomorrow.
-        </p>
-      </div>
-    ),
-  },
-  {
-    id: 'emergency_shields_guide',
-    badge: 'Step 4 of 8 · Emergency Shields',
-    title: 'Protect Your Streaks From Slipping',
-    subtitle: 'Settings → Emergency Shields',
-    description: 'Reach a 7-day streak on any habit to automatically earn 1 Emergency Shield (max 1 per habit). If an emergency makes you miss a day, open Emergency Shields within 3 days and tap Restore to repair your missed day and keep your streak alive.',
-    preview: (
-      <div className="w-full p-3.5 rounded-2xl bg-[#141415] border border-white/10 flex flex-col gap-2 text-left">
-        <div className="flex items-center justify-between gap-2 pb-1.5 border-b border-white/[0.06]">
-          <div className="flex items-center gap-2">
-            <ShieldAlert size={15} className="text-white/85 shrink-0" />
-            <span className="text-xs font-bold text-white">Emergency Shields</span>
-          </div>
-          <span className="text-[10px] font-mono text-white/60">7-Day Streak Rule</span>
-        </div>
-        <div className="p-3 rounded-xl bg-[#19191b] border border-white/15 flex items-center justify-between gap-2">
-          <div className="min-w-0">
-            <p className="text-xs font-bold text-white truncate">Workout</p>
-            <p className="text-[10px] text-white/65 font-mono flex items-center gap-1 mt-0.5">
-              <Flame size={11} className="text-white/80 shrink-0" />
-              <span>14 day streak · Restore with Shield</span>
-            </p>
-          </div>
-          <div className="flex items-center gap-2 shrink-0">
-            <span className="px-2.5 py-1 rounded-lg bg-white text-black font-black text-[10px] uppercase tracking-wider">
-              Restore
-            </span>
-            <div className="w-6 h-8 rounded-md bg-white/[0.08] border border-white/20 flex items-center justify-center">
-              <ShieldAlert size={12} className="text-white" />
-            </div>
-          </div>
-        </div>
-        <div className="p-2.5 rounded-xl bg-[#19191b] border border-white/[0.08] flex items-center justify-between gap-2">
-          <div className="flex items-center gap-2">
-            <ShieldCheck size={14} className="text-white/75 shrink-0" />
-            <span className="text-[11px] text-white/75 font-medium">1 Active Shield Available</span>
-          </div>
-          <span className="text-[10px] font-mono px-2 py-0.5 rounded bg-white/[0.06] text-white/60">Max 1 / habit</span>
         </div>
       </div>
     ),
   },
   {
     id: 'focus_modals_guide',
-    badge: 'Step 5 of 8 · Focus Menu',
-    title: 'Pomodoro & Flight Focus',
-    subtitle: 'Tap the Focus icon in the bottom navigation bar',
-    description: 'Choose between 2 specialized focus modes: Pomodoro (10/20/25/30m interval timer) or Flight Focus (pick a seat on a real airborne flight, open 3D Window Seat & collect Boarding Passes).',
+    badge: 'Step 2 of 4 · Focus Modes',
+    title: 'Pomodoro Zen & Flight Focus',
+    subtitle: 'Tap Focus in the bottom bar + Ambient Sounds at top-right',
+    description:
+      'Run 10–60 min Pomodoro cycles with proportional breaks, Dot-Matrix Sandglass, automatic Zen Mode, and round alerts — or board a real live flight in Flight Focus. Layer Ambient Sounds anytime.',
     preview: (
       <div className="w-full p-3.5 rounded-2xl bg-[#141415] border border-white/10 flex flex-col gap-2 text-left">
         <div className="p-2.5 rounded-xl bg-[#19191b] border border-white/10 flex items-center gap-3">
           <Timer size={16} className="text-white/85 shrink-0" />
           <div className="min-w-0">
-            <p className="text-xs font-bold text-white">Pomodoro Focus</p>
-            <p className="text-[11px] text-white/50 truncate">10/20/25/30 mins presets + 4-dot session cycle</p>
+            <p className="text-xs font-bold text-white">Pomodoro &amp; Zen Mode</p>
+            <p className="text-[11px] text-white/50 truncate">10–60m focus · 4-round cycle rail · auto Zen clock</p>
           </div>
         </div>
         <div className="p-2.5 rounded-xl bg-[#19191b] border border-white/10 flex items-center gap-3">
           <PlaneTakeoff size={16} className="text-white/85 shrink-0" />
           <div className="min-w-0">
-            <p className="text-xs font-bold text-white">Flight Focus & 3D Window Seat</p>
-            <p className="text-[11px] text-white/50 truncate">Live global radar, seat selection & Boarding Pass vault</p>
+            <p className="text-xs font-bold text-white">Flight Focus &amp; Ambient Mixer</p>
+            <p className="text-[11px] text-white/50 truncate">Live radar, boarding pass vault &amp; layered soundscapes</p>
           </div>
         </div>
       </div>
     ),
   },
   {
-    id: 'ambient_spotify_guide',
-    badge: 'Step 6 of 8 · Ambient Sounds & Spotify',
-    title: 'Spatial Soundscapes & Music Controls',
-    subtitle: 'Top-right Headphones icon & Spotify widget',
-    description: 'Tap the Headphones icon at the top-right of your home screen anytime to layer multiple Ambient Sounds (Rain, Heavy Rain, Cafe, Library, Fireplace, Airplane Cabin, Brown/White Noise & Lofi) with individual volume sliders. You can also link Spotify in Settings.',
+    id: 'analytics_close_day_guide',
+    badge: 'Step 3 of 4 · Analytics & Close Today',
+    title: '91-Day Dot Matrix & Plan bokra',
+    subtitle: 'Top-right Moon icon & Settings → Analytics',
+    description:
+      'Tap the Moon icon each evening to review today, move or drop unfinished tasks, and pin tomorrow’s first priority. Open Analytics anytime to inspect your 91-day dot matrix, streaks and habit reliability.',
     preview: (
       <div className="w-full p-3.5 rounded-2xl bg-[#141415] border border-white/10 flex flex-col gap-2 text-left">
-        <div className="p-2.5 rounded-xl bg-[#19191b] border border-white/10 flex items-center justify-between gap-2">
-          <div className="flex items-center gap-2.5 min-w-0">
-            <Headphones size={16} className="text-white/85 shrink-0" />
-            <div className="min-w-0">
-              <p className="text-xs font-bold text-white truncate">Ambient Sounds Mixer</p>
-              <p className="text-[11px] text-white/50 truncate">Mix multiple tracks + save custom sound presets</p>
-            </div>
+        <div className="p-2.5 rounded-xl bg-[#19191b] border border-white/10 flex items-center gap-3">
+          <BarChart2 size={16} className="text-white/85 shrink-0" />
+          <div className="min-w-0">
+            <p className="text-xs font-bold text-white">Analytics V2 (7d / 30d / 90d)</p>
+            <p className="text-[11px] text-white/50 truncate">Interactive 91-day dot matrix &amp; habit reliability ranking</p>
           </div>
-          <span className="text-[10px] font-mono px-2 py-0.5 rounded bg-white/10 text-white shrink-0">Top-Right</span>
         </div>
-        <div className="p-2.5 rounded-xl bg-[#19191b] border border-white/10 flex items-center justify-between gap-2">
-          <div className="flex items-center gap-2.5 min-w-0">
-            <Radio size={16} className="text-white/85 shrink-0" />
-            <div className="min-w-0">
-              <p className="text-xs font-bold text-white truncate">Spotify Widget & Gestures</p>
-              <p className="text-[11px] text-white/50 truncate">Tap to play/pause, swipe left/right to skip tracks</p>
-            </div>
-          </div>
-          <span className="text-[10px] font-mono px-2 py-0.5 rounded bg-white/10 text-white shrink-0">Widget</span>
-        </div>
-      </div>
-    ),
-  },
-  {
-    id: 'friends_modals_guide',
-    badge: 'Step 7 of 8 · Friends & Study Rooms',
-    title: 'Friends, Live Presence & Study Rooms',
-    subtitle: 'Tap the Friends icon in the bottom navigation bar',
-    description: 'Add study partners by @username in Friends. See their live activity in real time (Pomodoro timer, Flight Focus route, ongoing Lecture, or Spotify track), view or import their Schedule Planner, send a Nudge ("Let\'s study?"), or enter quiet Study Rooms together.',
-    preview: (
-      <div className="w-full p-3.5 rounded-2xl bg-[#141415] border border-white/10 flex flex-col gap-2 text-left">
-        <div className="p-2.5 rounded-xl bg-[#19191b] border border-white/10 flex items-center justify-between gap-2">
-          <div className="flex items-center gap-2.5 min-w-0">
-            <Users size={16} className="text-white/85 shrink-0" />
-            <div className="min-w-0">
-              <p className="text-xs font-bold text-white truncate">Live Presence & Nudge</p>
-              <p className="text-[11px] text-white/50 truncate">Tap &quot;Let&apos;s study?&quot; or join a friend&apos;s active session</p>
-            </div>
-          </div>
-          <span className="text-[10px] font-mono px-2 py-0.5 rounded bg-white text-black font-bold shrink-0">Live</span>
-        </div>
-        <div className="p-2.5 rounded-xl bg-[#19191b] border border-white/10 flex items-center justify-between gap-2">
-          <div className="flex items-center gap-2.5 min-w-0">
-            <Sparkles size={16} className="text-white/85 shrink-0" />
-            <div className="min-w-0">
-              <p className="text-xs font-bold text-white truncate">Quiet Study Rooms & Schedule Share</p>
-              <p className="text-[11px] text-white/50 truncate">Create a Study Room or share your weekly lecture calendar</p>
-            </div>
+        <div className="p-2.5 rounded-xl bg-[#19191b] border border-white/10 flex items-center gap-3">
+          <Target size={16} className="text-white/85 shrink-0" />
+          <div className="min-w-0">
+            <p className="text-xs font-bold text-white">Close Today &amp; Plan bokra</p>
+            <p className="text-[11px] text-white/50 truncate">Carry tasks cleanly and seal tomorrow’s top priority</p>
           </div>
         </div>
       </div>
     ),
   },
   {
-    id: 'settings_analytics_guide',
-    badge: 'Step 8 of 8 · Privacy, Analytics & Style',
-    title: 'Privacy, Analytics & Appearance',
-    subtitle: 'Tap the Settings gear icon in the bottom navigation bar',
-    description: 'Inside Settings: (1) Privacy lets you toggle Ghost mode or choose what friends see, (2) Analytics shows your 7-day Score/Focus chart, Focus Tasks & Sessions, and Flight Tickets History, and (3) Appearance & Style customizes Aurora glow, Accent color & Widgets.',
+    id: 'friends_privacy_guide',
+    badge: 'Step 4 of 4 · Friends & Privacy',
+    title: 'Live Presence, Study Rooms & Ghost Mode',
+    subtitle: 'Friends tab & Settings → Privacy',
+    description:
+      'Add study partners by @username to see live focus timers, share weekly schedules, or join quiet Study Rooms. Toggle Ghost Mode anytime inside Settings → Privacy.',
     preview: (
       <div className="w-full p-3.5 rounded-2xl bg-[#141415] border border-white/10 grid grid-cols-2 gap-2 text-left">
         <div className="p-2.5 rounded-xl bg-[#19191b] border border-white/10 flex flex-col gap-1">
+          <Users size={14} className="text-white/80" />
+          <p className="text-xs font-bold text-white">Friends &amp; Rooms</p>
+          <p className="text-[10px] text-white/50">Live presence, nudges &amp; quiet study sessions</p>
+        </div>
+        <div className="p-2.5 rounded-xl bg-[#19191b] border border-white/10 flex flex-col gap-1">
           <Lock size={14} className="text-white/80" />
-          <p className="text-xs font-bold text-white">Privacy & Ghost mode</p>
-          <p className="text-[10px] text-white/50">Appear idle or control shared activity</p>
-        </div>
-        <div className="p-2.5 rounded-xl bg-[#19191b] border border-white/10 flex flex-col gap-1">
-          <BarChart2 size={14} className="text-white/80" />
-          <p className="text-xs font-bold text-white">Analytics & Vault</p>
-          <p className="text-[10px] text-white/50">Focus Tasks & Flight Tickets History</p>
-        </div>
-        <div className="p-2.5 rounded-xl bg-[#19191b] border border-white/10 flex flex-col gap-1">
-          <Settings size={14} className="text-white/80" />
-          <p className="text-xs font-bold text-white">Appearance & Style</p>
-          <p className="text-[10px] text-white/50">Aurora, Accent color & Widgets</p>
-        </div>
-        <div className="p-2.5 rounded-xl bg-[#19191b] border border-white/10 flex flex-col gap-1">
-          <BookOpen size={14} className="text-white/80" />
-          <p className="text-xs font-bold text-white">How to use</p>
-          <p className="text-[10px] text-white/50">Re-open this tour anytime in Settings</p>
+          <p className="text-xs font-bold text-white">Privacy &amp; Ghost mode</p>
+          <p className="text-[10px] text-white/50">Full control over what friends can see</p>
         </div>
       </div>
     ),

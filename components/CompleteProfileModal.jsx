@@ -4,6 +4,7 @@ import React, { useEffect, useRef, useState } from 'react';
 import { X, Sun, Cake, Briefcase, Target, Check, Loader2, Camera } from 'lucide-react';
 import { apiFetch } from '@/lib/api';
 import { compressAvatarImage } from '@/lib/compressImage';
+import AvatarIcon from './AvatarIcon';
 
 const ROLES = [
   'Student',
@@ -70,16 +71,16 @@ export default function CompleteProfileModal({
 
   if (!isOpen) return null;
 
-  const hasPhoto = Boolean(avatar && (avatar.startsWith('data:') || avatar.startsWith('http')));
+  const isPhotoUrl = Boolean(avatar && (avatar.startsWith('data:') || avatar.startsWith('http')));
+  const hasPhoto = Boolean(avatar && typeof avatar === 'string' && avatar.trim() !== '');
   const completedSteps = [
     hasPhoto,
     Boolean(morningTime),
     Boolean(birthday),
-    Boolean(profileRole),
     Boolean(profileGoal.trim() || profileField.trim()),
   ].filter(Boolean).length;
-  const progressPct = Math.round((completedSteps / 5) * 100);
-  const isAllComplete = completedSteps === 5;
+  const progressPct = Math.round((completedSteps / 4) * 100);
+  const isAllComplete = completedSteps === 4;
 
   const handlePhotoChange = async (e) => {
     const file = e.target.files?.[0];
@@ -172,7 +173,7 @@ export default function CompleteProfileModal({
         <div className="p-4 rounded-2xl bg-[#111113] border border-white/[0.08] mb-4">
           <div className="flex items-center justify-between text-xs mb-2">
             <span className="font-medium text-white/75">Profile completion</span>
-            <span className="font-mono text-white/55 tabular-nums">{completedSteps}/5 · {progressPct}%</span>
+            <span className="font-mono text-white/55 tabular-nums">{completedSteps}/4 · {progressPct}%</span>
           </div>
           <div className="w-full h-1.5 bg-white/10 rounded-full overflow-hidden">
             <div
@@ -192,8 +193,10 @@ export default function CompleteProfileModal({
             <div className="p-4 rounded-2xl bg-[#111113] border border-white/[0.08] flex items-center justify-between gap-4">
               <div className="flex items-center gap-3.5 min-w-0">
                 <div className="w-12 h-12 rounded-2xl bg-white/[0.06] border border-white/10 flex items-center justify-center overflow-hidden shrink-0">
-                  {hasPhoto ? (
+                  {isPhotoUrl ? (
                     <img src={avatar} alt="Profile" className="w-full h-full object-cover" />
+                  ) : hasPhoto ? (
+                    <AvatarIcon name={avatar} size={22} className="text-white" />
                   ) : (
                     <Camera size={18} className="text-white" />
                   )}
@@ -358,7 +361,7 @@ export default function CompleteProfileModal({
                 <span>
                   {isAllComplete
                     ? (forced ? 'Save & Continue' : 'Save Changes')
-                    : `Complete all 5 steps (${completedSteps}/5)`}
+                    : `Complete all 4 required fields (${completedSteps}/4)`}
                 </span>
               )}
             </button>

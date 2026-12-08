@@ -40,6 +40,7 @@ const AmbientSoundModal = dynamic(() => import('../components/ambient/AmbientSou
 import AmbientSoundWidget from '../components/ambient/AmbientSoundWidget';
 const PushNotificationsCard = dynamic(() => import('../components/PushNotificationsCard'), { ssr: false });
 const CompleteProfileModal = dynamic(() => import('../components/CompleteProfileModal'), { ssr: false });
+const PostGoogleOnboarding = dynamic(() => import('../components/PostGoogleOnboarding'), { ssr: false });
 const AnalyticsModal = dynamic(() => import('../components/AnalyticsModal'), { ssr: false });
 const PlanBokraModal = dynamic(() => import('../components/PlanBokraModal'), { ssr: false });
 const SettingsModal = dynamic(() => import('../components/SettingsModal'), { ssr: false });
@@ -2190,14 +2191,13 @@ function AppContent({ isPreview = false }) {
             return prevMission;
           });
         }
-        const hasPhoto = Boolean(avatar && (avatar.startsWith('data:') || avatar.startsWith('http')));
+        const hasAvatar = Boolean(avatar && typeof avatar === 'string' && avatar.trim() !== '');
         const hasAllFields = Boolean(
           p.profileCompleted &&
           p.birthday &&
-          p.profileRole &&
           (p.profileGoal || p.profileField)
         );
-        if (!hasPhoto || !hasAllFields) {
+        if (!hasAvatar || !hasAllFields) {
           setIsProfileRequired(true);
         } else {
           // Existing user who already completed their profile in the past — mark tour as completed so it never pops up for them
@@ -6295,23 +6295,97 @@ function AppContent({ isPreview = false }) {
     );
   }
 
-  // 0) Pre-Login Welcome & Tour Full-App Modal: Before logging in, the entire app is the Welcome & Tour Modal (plus mandatory notifications gate)
+  // 0) Pre-Login Welcome Screen (no premature notification ambush before login)
   if (!isSignedIn && !isPreview && (typeof navigator === 'undefined' || navigator.onLine)) {
-    return (
-      <>
-        <NotificationGateModal isSignedIn={false} />
-        <PreLoginWelcomeTourModal />
-      </>
-    );
+    return <PreLoginWelcomeTourModal />;
   }
 
-  // 1) The Username Gate: If signed in and no username set, require setting username first
-  if (isSignedIn && isLoaded && !user?.username && !dbUsername && (typeof navigator === 'undefined' || navigator.onLine)) {
+  // 1) Unified Post-Google Onboarding Flow:
+  //    Step 1: Real Photo (mandatory) + @username
+  //    Step 2: Birthday (mandatory) + Main Goal + Wake-up & Notifications + optional Role
+  //    Step 3: Pick starter habits (skipped automatically for existing users who already have habits)
+  const needsPostGoogleOnboarding =
+    isSignedIn &&
+    isLoaded &&
+    !isPreview &&
+    (typeof navigator === 'undefined' || navigator.onLine) &&
+    ((!user?.username && !dbUsername) || isProfileRequired);
+
+  if (needsPostGoogleOnboarding) {
     return (
-      <>
-        {!isPreview && <NotificationGateModal isSignedIn={true} />}
-        <ChooseUsername onComplete={(newUsername) => setDbUsername(newUsername)} />
-      </>
+      <PostGoogleOnboarding
+        initialUsername={dbUsername || user?.username || null}
+        initialAvatar={avatar}
+        initialMission={mission}
+        existingHabitsCount={habits.length}
+        lang={lang}
+        onSelectAvatar={handleSelectAvatar}
+        onComplete={(result) => {
+          if (result?.username) setDbUsername(result.username);
+          if (result?.avatar) handleSelectAvatar(result.avatar);
+          if (result?.mission) {
+            setMission(result.mission);
+            setMissionInput(result.mission);
+            if (typeof window !== 'undefined') {
+              try {
+                localStorage.setItem('daybase_mission_v4', result.mission);
+              } catch (_) {}
+            }
+          }
+          if (Array.isArray(result?.starterPresets) && result.starterPresets.length > 0) {
+            const now = Date.now();
+            const createdHabits = result.starterPresets.map((preset, idx) => {
+              const presetData = getLocalizedPreset(preset, lang);
+              const isAthkar = preset.id === 'adhkar';
+              const hasRepeat = Boolean(presetData.hasRepeatReminder && presetData.repeatIntervalMins > 0);
+              const intervalVal = hasRepeat ? presetData.repeatIntervalMins : 60;
+              return {
+                id: `${now}_${idx}_${preset.id}`,
+                name: presetData.name,
+                type: presetData.type === 'multi' ? 'multi' : 'single',
+                subItems: presetData.type === 'multi' ? presetData.subItems : [],
+                frequency: 'daily',
+                scheduleDays: [],
+                scheduleDate: null,
+                time: null,
+                duration: null,
+                location: null,
+                category: isAthkar ? 'adhkar' : (presetData.category || 'habit'),
+                isReminder: isAthkar || !!presetData.isReminder,
+                reminderType: isAthkar ? 'morning_evening' : (presetData.reminderType || null),
+                hasRepeatReminder: hasRepeat,
+                repeatIntervalMins: intervalVal,
+                reminderMessage: presetData.reminderMessage || null,
+                isNotifyEnabled: hasRepeat,
+                notifyTime: hasRepeat ? `EVERY_${intervalVal}M` : null,
+                notifyBefore: intervalVal,
+                customMessage: presetData.reminderMessage || null,
+                isPrivate: false,
+                updatedAt: now,
+              };
+            });
+            setHabits((prev) => {
+              const existingNames = new Set((prev || []).map((h) => String(h?.name || '').toLowerCase()));
+              const uniqueNew = createdHabits.filter((h) => !existingNames.has(h.name.toLowerCase()));
+              const nextHabits = [...(prev || []), ...uniqueNew];
+              apiFetch('/api/sync', {
+                method: 'POST',
+                body: JSON.stringify({ habits: nextHabits, mission: result.mission || mission, updatedAt: now }),
+              }).catch(() => {});
+              return nextHabits;
+            });
+          }
+          if (typeof window !== 'undefined') {
+            try {
+              const tourKey = `bokra_post_login_tour_v1_${user?.id || 'default'}`;
+              localStorage.setItem(tourKey, 'true');
+              localStorage.setItem('bokra_post_login_tour_v1', 'true');
+            } catch (_) {}
+          }
+          setIsProfileRequired(false);
+          markLocalMutation();
+        }}
+      />
     );
   }
 
@@ -11828,17 +11902,15 @@ function AppContent({ isPreview = false }) {
                 )}
               </div>
 
-              {/* Avatar Picker Page (Full Screen) */}
-              {(isProfileModalOpen || isProfileRequired) && isMounted && createPortal(
+              {/* Your Profile Editor (non-forced, opened from Settings → Your profile) */}
+              {isProfileModalOpen && isMounted && createPortal(
                 <CompleteProfileModal
-                  isOpen={isProfileModalOpen || isProfileRequired}
-                  forced={isProfileRequired}
+                  isOpen={isProfileModalOpen}
+                  forced={false}
                   avatar={avatar}
                   currentMission={mission}
                   onSelectAvatar={handleSelectAvatar}
                   onCompleted={(savedProfile) => {
-                    const wasForced = isProfileRequired;
-                    setIsProfileRequired(false);
                     if (savedProfile?.profileGoal && typeof savedProfile.profileGoal === 'string') {
                       const nextGoal = savedProfile.profileGoal.trim();
                       if (nextGoal) {
@@ -11848,24 +11920,6 @@ function AppContent({ isPreview = false }) {
                           localStorage.setItem('daybase_mission_v4', nextGoal);
                         }
                         markLocalMutation();
-                      }
-                    }
-                    if (wasForced && typeof window !== 'undefined') {
-                      const tourKey = `bokra_post_login_tour_v1_${user?.id || 'default'}`;
-                      const alreadyDone =
-                        localStorage.getItem(tourKey) === 'true' ||
-                        localStorage.getItem('bokra_post_login_tour_v1') === 'true';
-                      if (!alreadyDone) {
-                        // Mark immediately as shown so it never opens a second time
-                        try {
-                          localStorage.setItem(tourKey, 'true');
-                          localStorage.setItem('bokra_post_login_tour_v1', 'true');
-                        } catch (_) {}
-                        apiFetch('/api/user/privacy', {
-                          method: 'POST',
-                          body: JSON.stringify({ onboardingTourCompleted: true }),
-                        }).catch(() => {});
-                        setIsPostLoginTourOpen(true);
                       }
                     }
                   }}
