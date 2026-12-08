@@ -40,6 +40,9 @@ const AmbientSoundModal = dynamic(() => import('../components/ambient/AmbientSou
 import AmbientSoundWidget from '../components/ambient/AmbientSoundWidget';
 const PushNotificationsCard = dynamic(() => import('../components/PushNotificationsCard'), { ssr: false });
 const CompleteProfileModal = dynamic(() => import('../components/CompleteProfileModal'), { ssr: false });
+const AnalyticsModal = dynamic(() => import('../components/AnalyticsModal'), { ssr: false });
+const PlanBokraModal = dynamic(() => import('../components/PlanBokraModal'), { ssr: false });
+const SettingsModal = dynamic(() => import('../components/SettingsModal'), { ssr: false });
 import { NotificationGateModal, PreLoginWelcomeTourModal, PostLoginQuickTourModal } from '../components/OnboardingFlowModals';
 import DominoesEasterEggModal from '../components/DominoesEasterEggModal';
 import { showLocalNotification, requestNotificationPermission } from '../lib/localNotifications';
@@ -2287,6 +2290,16 @@ function AppContent({ isPreview = false }) {
   const [inlineNewSubtaskInputs, setInlineNewSubtaskInputs] = useState({});
 
   const [isAnalyticsModalOpen, setIsAnalyticsModalOpen] = useState(false);
+  const [isPlanBokraOpen, setIsPlanBokraOpen] = useState(false);
+  const [dayPlans, setDayPlans] = useState(() => {
+    if (typeof window !== 'undefined') {
+      try {
+        const saved = localStorage.getItem('bokra_day_plans_v1');
+        if (saved) return JSON.parse(saved);
+      } catch (_) {}
+    }
+    return {};
+  });
   const [isTicketsHistoryViewOpen, setIsTicketsHistoryViewOpen] = useState(false);
   const [isFocusTasksViewOpen, setIsFocusTasksViewOpen] = useState(false);
   const [isWidgetsModalOpen, setIsWidgetsModalOpen] = useState(false);
@@ -3846,6 +3859,9 @@ function AppContent({ isPreview = false }) {
           setIsFocusTasksViewOpen(false);
         }
         break;
+      case 'planBokra':
+        setIsPlanBokraOpen(visible);
+        break;
       case 'friends':
         setIsFriendsModalOpen(visible);
         if (!visible) setSelectedFriendForModal(null);
@@ -3978,6 +3994,7 @@ function AppContent({ isPreview = false }) {
     setNavStack([]);
 
     setIsAnalyticsModalOpen(false);
+    setIsPlanBokraOpen(false);
     setIsTicketsHistoryViewOpen(false);
     setIsFocusTasksViewOpen(false);
     setIsTasksModalOpen(false);
@@ -5444,6 +5461,65 @@ function AppContent({ isPreview = false }) {
     setDraftSubtasks([]);
     setDraftSubtaskInput("");
     setIsChecklistMode(false);
+  };
+
+  const handleSealDay = (payload) => {
+    if (!payload) return;
+    haptic('medium');
+
+    // Mark explicitly dropped tasks as deleted so bokra rollover won't carry them forward
+    if (Array.isArray(payload.droppedTaskTexts) && payload.droppedTaskTexts.length > 0) {
+      const droppedSet = new Set(payload.droppedTaskTexts.map((s) => s.trim()));
+      const now = Date.now();
+      updateDailyTasks((prev) =>
+        (Array.isArray(prev) ? prev : []).map((t) => {
+          if (t && typeof t.text === 'string' && droppedSet.has(t.text.trim())) {
+            return { ...t, deleted: true, updatedAt: now };
+          }
+          return t;
+        })
+      );
+    }
+
+    // Persist tomorrow's sealed priority & metadata locally
+    if (payload.targetDate) {
+      setDayPlans((prev) => {
+        const next = {
+          ...(prev || {}),
+          [payload.targetDate]: {
+            priority: payload.priority || '',
+            window: payload.window || 'Morning',
+            sealedAt: payload.sealedAt,
+            fromDate: payload.fromDate,
+            completed: false,
+          },
+        };
+        if (typeof window !== 'undefined') {
+          try {
+            localStorage.setItem('bokra_day_plans_v1', JSON.stringify(next));
+          } catch (_) {}
+        }
+        return next;
+      });
+    }
+  };
+
+  const toggleDayPriorityDone = (dateKey) => {
+    haptic('light');
+    setDayPlans((prev) => {
+      const existing = prev?.[dateKey];
+      if (!existing) return prev;
+      const next = {
+        ...prev,
+        [dateKey]: { ...existing, completed: !existing.completed },
+      };
+      if (typeof window !== 'undefined') {
+        try {
+          localStorage.setItem('bokra_day_plans_v1', JSON.stringify(next));
+        } catch (_) {}
+      }
+      return next;
+    });
   };
 
   const toggleChecklistMode = () => {
@@ -10009,8 +10085,17 @@ function AppContent({ isPreview = false }) {
                 )}
               </div>
 
-              {/* Right: Ambient Sound Quick Shortcut + Account Avatar */}
+              {/* Right: Close Today + Ambient Sound Quick Shortcut + Account Avatar */}
               <div className="relative flex items-center justify-center gap-2 shrink-0 window-no-drag" data-no-drag>
+                <button
+                  type="button"
+                  onClick={() => openNav('planBokra')}
+                  className="w-9 h-9 rounded-full bg-white/[0.06] hover:bg-white/15 text-white/70 hover:text-white flex items-center justify-center border border-white/10 transition-all active:scale-95 cursor-pointer shadow-sm"
+                  title={isAr ? 'قفل اليوم وتخطيط بكرة' : 'Close today & plan bokra'}
+                  aria-label={isAr ? 'قفل اليوم وتخطيط بكرة' : 'Close today & plan bokra'}
+                >
+                  <Moon size={16} />
+                </button>
                 <button
                   type="button"
                   onClick={() => openNav('ambient')}
@@ -10111,6 +10196,41 @@ function AppContent({ isPreview = false }) {
                 </div>
               </div>
             </div>
+
+            {/* Sealed Priority from Yesterday (if set for activeDateStr) */}
+            {dayPlans?.[activeDateStr]?.priority && (
+              <button
+                type="button"
+                onClick={() => toggleDayPriorityDone(activeDateStr)}
+                className="w-full px-4 py-3 rounded-2xl bg-[#0B0B0D] border border-white/[0.10] flex items-center justify-between gap-3 text-left transition-colors hover:border-white/25 cursor-pointer"
+              >
+                <div className="flex items-center gap-3 min-w-0">
+                  <div
+                    className={`w-5 h-5 rounded-full border flex items-center justify-center shrink-0 transition-colors ${
+                      dayPlans[activeDateStr].completed
+                        ? 'bg-white border-white text-black'
+                        : 'border-white/35 text-transparent'
+                    }`}
+                  >
+                    <Check size={12} strokeWidth={2.5} />
+                  </div>
+                  <div className="min-w-0">
+                    <div className="text-[11px] text-white/45">
+                      First thing today · {dayPlans[activeDateStr].window || 'Morning'}
+                    </div>
+                    <div
+                      className={`text-sm font-medium truncate ${
+                        dayPlans[activeDateStr].completed
+                          ? 'text-white/40 line-through'
+                          : 'text-white'
+                      }`}
+                    >
+                      {dayPlans[activeDateStr].priority}
+                    </div>
+                  </div>
+                </div>
+              </button>
+            )}
 
             {/* Dynamic Widgets (Under Mission Card) */}
             <div className="grid grid-cols-2 gap-3 items-start w-full empty:hidden">
@@ -10394,215 +10514,39 @@ function AppContent({ isPreview = false }) {
 
           {/* --- ANALYTICS PAGE (FULL SCREEN) --- */}
           {isAnalyticsModalOpen && createPortal(
-            <div className="fixed inset-0 z-[10005] bg-black overflow-y-auto">
-              <div className="min-h-screen w-full max-w-lg mx-auto px-5 pt-[calc(env(safe-area-inset-top,0px)+2rem)] sm:pt-[calc(env(safe-area-inset-top,0px)+2.5rem)] pb-[calc(env(safe-area-inset-bottom,0px)+2rem)] flex flex-col justify-between">
-                <div>
-                  {/* Header */}
-                  <div className="flex justify-between items-center mb-8 pb-4 border-b border-white/10">
-                    <div className="flex items-center gap-3">
-                      <button 
-                        onClick={() => {
-                          if (isTicketsHistoryViewOpen || isFocusTasksViewOpen) {
-                            setIsTicketsHistoryViewOpen(false);
-                            setIsFocusTasksViewOpen(false);
-                          } else {
-                            popNav();
-                          }
-                        }} 
-                        className="p-2.5 bg-white/10 rounded-full hover:bg-white/20 text-white transition-all active:scale-90"
-                        aria-label="Back"
-                      >
-                        <ChevronLeft size={20} className={''} />
-                      </button>
-                      <h2 className="text-2xl font-black tracking-tight text-white">{t('analytics')}</h2>
-                    </div>
-                    <button onClick={() => { setIsTicketsHistoryViewOpen(false); setIsFocusTasksViewOpen(false); popNav(); }} className="p-2.5 bg-white/5 rounded-full hover:bg-white/15 text-white/60 hover:text-white transition-all">
-                      <X size={18} />
-                    </button>
-                  </div>
+            <AnalyticsModal
+              isOpen={isAnalyticsModalOpen}
+              onClose={() => popNav()}
+              habits={habits}
+              dailyData={dailyData}
+              focusTimeData={focusTimeData}
+              pomodoroTasksData={pomodoroTasksData}
+              finishedTickets={finishedTickets}
+              isHabitScheduledForDate={isHabitScheduledForDate}
+              lang={lang}
+              onOpenTicket={(ticket) => {
+                setSelectedFlight(ticket);
+                setSelectedSeat(ticket.seat);
+                setFlightTimer(0);
+                pushNav('boardingPass');
+              }}
+            />,
+            document.body
+          )}
 
-                  {(() => {
-                    const todayFocusTasks = (pomodoroTasksData[activeDateStr] || [])
-                      .filter(t => t && t.name && !t.name.includes('✈') && typeof t.timeSpent === 'number')
-                      .sort((a, b) => (b.timeSpent || 0) - (a.timeSpent || 0));
-
-                    if (!isTicketsHistoryViewOpen && !isFocusTasksViewOpen) {
-                      return (
-                        <div className="w-full flex flex-col pb-8">
-                          {/* Chart Card */}
-                          <div className="bg-white/5 p-5 rounded-3xl border border-white/10 mb-4">
-                            <div className="w-full h-56 mb-4 relative">
-                              <svg style={{ height: 0, width: 0, position: 'absolute' }}>
-                                <defs>
-                                  <linearGradient id="cursorGradient" x1="0" y1="0" x2="0" y2="1">
-                                    <stop offset="0%" stopColor="#2C2C2E" stopOpacity={0.8}/>
-                                    <stop offset="100%" stopColor="#2C2C2E" stopOpacity={0.0}/>
-                                  </linearGradient>
-                                </defs>
-                              </svg>
-
-                              <SleepBarChart data={sleepChartData} themeColor={themeColor} />
-                            </div>
-                            
-                            <div className="flex items-center justify-center gap-6 select-none pt-2 border-t border-white/5">
-                              <div className="flex items-center gap-2"><div className="w-2 h-2 rounded-full" style={{backgroundColor: themeColor}}/><span className="text-[10px] font-bold tracking-widest text-[#8E8E93] uppercase">SCORE</span></div>
-                              <div className="flex items-center gap-2"><div className="w-2 h-2 rounded-full bg-cyan-400"/><span className="text-[10px] font-bold tracking-widest text-[#8E8E93] uppercase">FOCUS</span></div>
-                            </div>
-                          </div>
-
-                          {/* Focus Tasks Button */}
-                          <button 
-                            onClick={() => setIsFocusTasksViewOpen(true)}
-                            className="w-full py-4 px-5 bg-white/5 hover:bg-white/10 transition-colors rounded-3xl flex justify-between items-center border border-white/10 shadow-lg mb-3 cursor-pointer"
-                          >
-                            <div className="flex items-center gap-3">
-                              <div className="w-9 h-9 rounded-full bg-orange-500/15 flex items-center justify-center text-orange-400">
-                                <Timer size={18} />
-                              </div>
-                              <div className="flex flex-col text-left">
-                                <span className="text-sm font-bold text-white tracking-wide">
-                                  {'Focus Tasks & Sessions'}
-                                </span>
-                                <span className="text-[11px] text-white/40">
-                                  {'View logged focus sessions'}
-                                </span>
-                              </div>
-                            </div>
-                            <div className="flex items-center gap-2">
-                              {todayFocusTasks.length > 0 && (
-                                <span className="text-xs font-bold text-white/70 bg-white/10 px-2.5 py-0.5 rounded-full">
-                                  {todayFocusTasks.length} {'tasks'}
-                                </span>
-                              )}
-                              <ChevronDown size={16} className={'-rotate-90 text-white/50'} />
-                            </div>
-                          </button>
-
-                          {/* View Tickets History Button */}
-                          <button 
-                            onClick={() => setIsTicketsHistoryViewOpen(true)}
-                            className="w-full py-4 px-5 bg-white/5 hover:bg-white/10 transition-colors rounded-3xl flex justify-between items-center border border-white/10 shadow-lg cursor-pointer"
-                          >
-                            <div className="flex items-center gap-3">
-                              <div className="w-9 h-9 rounded-full bg-white/10 flex items-center justify-center text-white">
-                                <Plane size={18} />
-                              </div>
-                              <span className="text-sm font-bold text-white tracking-wide">
-                                {'Flight Tickets History'}
-                              </span>
-                            </div>
-                            <div className="flex items-center gap-2">
-                              <span className="text-xs font-bold text-white/50 bg-white/10 px-2 py-0.5 rounded-full">{finishedTickets.length}</span>
-                              <ChevronDown size={16} className="-rotate-90 text-white/50" />
-                            </div>
-                          </button>
-                        </div>
-                      );
-                    }
-
-                    if (isFocusTasksViewOpen) {
-                      return (
-                        <div className="flex-1 w-full animate-in fade-in slide-in-from-right-4 duration-300 flex flex-col pb-8">
-                          <div className="flex justify-between items-center mb-6">
-                            <button onClick={() => setIsFocusTasksViewOpen(false)} className="text-white/70 hover:text-white transition flex items-center gap-2 text-sm font-bold cursor-pointer">
-                              <ChevronDown size={20} className={'rotate-90'} />
-                              {'Back'}
-                            </button>
-                            <h4 className="text-xs font-bold text-white/50 uppercase tracking-widest">{'Focus Tasks'}</h4>
-                          </div>
-
-                          {todayFocusTasks.length > 0 ? (
-                            <div className="flex flex-col gap-2.5 w-full pb-8">
-                              {todayFocusTasks.map((task, idx) => {
-                                const mins = Math.max(1, Math.ceil((task.timeSpent || 0) / 60));
-                                return (
-                                  <div key={idx} className="flex justify-between items-center bg-white/5 px-4 py-3.5 rounded-2xl border border-white/5">
-                                    <div className="flex items-center gap-3">
-                                      <div className="w-3.5 h-3.5 rounded-full shadow-sm" style={{ backgroundColor: task.color || '#FF9F0A' }} />
-                                      <div className="flex flex-col">
-                                        <span className="text-sm font-bold text-white">{task.name}</span>
-                                        <span className="text-[10px] text-white/40">{activeDateStr}</span>
-                                      </div>
-                                    </div>
-                                    <span className="text-xs font-mono font-bold text-white/80 bg-white/10 px-2.5 py-1 rounded-xl">{mins} min</span>
-                                  </div>
-                                );
-                              })}
-                            </div>
-                          ) : (
-                            <div className="text-center text-xs font-bold text-white/40 py-16 flex flex-col items-center justify-center gap-3">
-                              <Timer size={36} className="opacity-40 text-orange-400" />
-                              <span>{'No focus tasks logged for this day'}</span>
-                            </div>
-                          )}
-                        </div>
-                      );
-                    }
-
-                    return (
-                      <div className="flex-1 w-full animate-in fade-in slide-in-from-right-4 duration-300 flex flex-col pb-8">
-                        <div className="flex justify-between items-center mb-6">
-                          <button onClick={() => setIsTicketsHistoryViewOpen(false)} className="text-white/70 hover:text-white transition flex items-center gap-2 text-sm font-bold">
-                            <ChevronDown size={20} className="rotate-90" />
-                            {'Back'}
-                          </button>
-                          <h4 className="text-xs font-bold text-white/50 uppercase tracking-widest pr-4">{'Tickets'}</h4>
-                        </div>
-                        
-                        {finishedTickets.length > 0 ? (
-                          <div className="flex flex-col gap-3 w-full pb-10">
-                            {finishedTickets.map((ticket, idx) => {
-                              const isExpanded = expandedTicketIndex === idx;
-                              return (
-                                <div 
-                                  key={idx} 
-                                  onClick={() => {
-                                    if (isExpanded) {
-                                      setSelectedFlight(ticket);
-                                      setSelectedSeat(ticket.seat);
-                                      setFlightTimer(0);
-                                      pushNav('boardingPass');
-                                    } else {
-                                      setExpandedTicketIndex(idx);
-                                    }
-                                  }} 
-                                  className="w-full flex flex-col cursor-pointer transition-all duration-300 rounded-[2rem]"
-                                >
-                                  <BoardingPassCard 
-                                    flight={ticket} 
-                                    seat={ticket.seat} 
-                                    date={ticket.date} 
-                                    isArrived={true} 
-                                    lang={lang} 
-                                    isExpanded={isExpanded}
-                                    onToggleExpand={() => setExpandedTicketIndex(isExpanded ? null : idx)}
-                                  />
-                                </div>
-                              );
-                            })}
-                          </div>
-                        ) : (
-                          <div className="text-center text-xs font-bold text-white/40 py-16 flex flex-col items-center justify-center gap-3">
-                            <Plane size={36} className="opacity-40" />
-                            {'No stamped tickets yet'}
-                          </div>
-                        )}
-                      </div>
-                    );
-                  })()}
-                </div>
-
-                {/* Bottom Done Button */}
-                <div className="pt-4 pb-6">
-                  <button 
-                    onClick={() => { setIsTicketsHistoryViewOpen(false); setIsFocusTasksViewOpen(false); popNav(); }} 
-                    className="w-full py-4 rounded-2xl font-black text-sm tracking-wide transition-all duration-200 active:scale-[0.98] bg-white/10 hover:bg-white/20 text-white border border-white/10"
-                  >
-                    {'Close'}
-                  </button>
-                </div>
-              </div>
-            </div>, 
+          {isPlanBokraOpen && createPortal(
+            <PlanBokraModal
+              isOpen={isPlanBokraOpen}
+              onClose={() => popNav()}
+              habits={activeScheduledHabits}
+              dailyData={dailyData}
+              activeDateStr={activeDateStr}
+              tomorrowStr={tomorrowStr}
+              todayFocusSec={focusTimeData?.[activeDateStr] || 0}
+              dailyTasks={dailyTasks}
+              existingPlanForTomorrow={dayPlans?.[tomorrowStr] || null}
+              onSealDay={handleSealDay}
+            />,
             document.body
           )}
 
@@ -11841,387 +11785,45 @@ function AppContent({ isPreview = false }) {
                 </button>
 
                 {isSettingsMenuOpen && createPortal(
-                  <div className="fixed inset-0 z-[10000] bg-black overflow-y-auto animate-in fade-in duration-200">
-                    <div className="min-h-screen w-full max-w-lg mx-auto px-5 pt-[calc(env(safe-area-inset-top,0px)+2rem)] sm:pt-[calc(env(safe-area-inset-top,0px)+2.5rem)] pb-[calc(env(safe-area-inset-bottom,0px)+2rem)] flex flex-col justify-between">
-                      <div>
-                        {/* Header */}
-                        <div className="flex justify-between items-center mb-8 pb-4 border-b border-white/10">
-                          <h2 className="text-2xl font-black tracking-tight text-white flex items-center gap-2">
-                            <Settings size={22} className="text-white/80" /> {tEn('settings')}
-                          </h2>
-                          <button onClick={popNav} className="p-2.5 bg-white/5 rounded-full hover:bg-white/15 text-white/60 hover:text-white transition-all" aria-label={tEn('done')}>
-                            <X size={18} />
-                          </button>
-                        </div>
-
-                        {/* Restructured Apple-style Grouped Settings */}
-                        <div className="flex flex-col gap-5 pb-8">
-
-                          {/* Group: Account */}
-                          <div className="flex flex-col gap-1.5">
-                            <span className="text-[11px] font-bold text-white/40 px-1 uppercase tracking-wider">
-                              {tEn('settingsAccount')}
-                            </span>
-                            {isSignedIn && user ? (
-                              <>
-                                <div className="p-4 rounded-2xl bg-white/5 border border-white/10 flex items-center justify-between">
-                                  <div className="flex items-center gap-3.5 min-w-0">
-                                    <div className="w-12 h-12 rounded-2xl bg-white/10 border border-white/10 flex items-center justify-center shrink-0 overflow-hidden p-0">
-                                      <AvatarIcon 
-                                        name={isMounted ? avatar : 'user'} 
-                                        size={avatar && (avatar.startsWith('data:') || avatar.startsWith('http')) ? undefined : 24} 
-                                        className="w-full h-full object-cover" 
-                                      />
-                                    </div>
-                                    <div className="flex flex-col min-w-0">
-                                      <div className="flex items-center gap-2 min-w-0">
-                                        <span className="text-base font-bold text-white truncate">
-                                          {user.fullName || user.firstName || 'Explorer'}
-                                        </span>
-                                        {isAdmin && (
-                                          <span className="inline-flex items-center px-1.5 py-0.5 rounded-md bg-amber-500/15 text-amber-400 border border-amber-500/30 text-[9px] font-mono font-bold tracking-wider uppercase shrink-0">
-                                            DEV
-                                          </span>
-                                        )}
-                                      </div>
-                                      <span className="text-xs text-white/40 truncate">
-                                        {user.primaryEmailAddress?.emailAddress || 'bokra companion'}
-                                      </span>
-                                    </div>
-                                  </div>
-                                  <button
-                                    onClick={() => pushNav('avatar')}
-                                    className="px-3 py-1.5 rounded-xl bg-white/10 hover:bg-white/20 text-xs font-bold text-white transition-all active:scale-95 shrink-0"
-                                  >
-                                    {tEn('edit')}
-                                  </button>
-                                </div>
-                                <SettingsRow
-                                  icon={User}
-                                  title="Your Profile"
-                                  subtitle="Photo, wake-up time, birthday & goals"
-                                  onClick={() => pushNav('profile')}
-                                  trailing={<ChevronRight size={18} className="text-white/40" />}
-                                />
-                                <SettingsRow danger icon={LogOut} title={tEn('signOut')} onClick={handleSignOut} />
-                              </>
-                            ) : (
-                              <div className="p-4 rounded-2xl bg-white/5 border border-white/10 flex flex-col gap-3">
-                                <div className="flex items-center justify-between">
-                                  <div className="flex items-center gap-3">
-                                    <div className="w-10 h-10 rounded-xl bg-white/10 text-white flex items-center justify-center shrink-0">
-                                      <User size={20} />
-                                    </div>
-                                    <div className="flex flex-col">
-                                      <span className="text-sm font-bold text-white">{tEn('signInTitle')}</span>
-                                      <span className="text-[11px] text-white/50 font-normal">{tEn('signInDesc')}</span>
-                                    </div>
-                                  </div>
-                                  <button
-                                    type="button"
-                                    onClick={() => {
-                                      setIsSettingsMenuOpen(false);
-                                      handleAuthAction();
-                                    }}
-                                    className="px-4 py-2 rounded-xl bg-white text-black text-xs font-bold hover:bg-white/90 transition-all active:scale-95 shadow-sm cursor-pointer"
-                                  >
-                                    {tEn('signIn')}
-                                  </button>
-                                </div>
-                                <div className="pt-2 border-t border-white/5 flex items-center justify-between">
-                                  <span className="text-[11px] text-white/40">{tEn('guestMode')}</span>
-                                  <button
-                                    type="button"
-                                    onClick={() => {
-                                      if (typeof window !== 'undefined' && window.confirm('Clear all local habits and reset app?')) {
-                                        clearUserLocalData().then(() => {
-                                          resetStateToCleanDefaults();
-                                          setIsSettingsMenuOpen(false);
-                                        });
-                                      }
-                                    }}
-                                    className="text-[11px] text-white/40 hover:text-red-400 underline transition-colors cursor-pointer"
-                                  >
-                                    {tEn('resetLocalData')}
-                                  </button>
-                                </div>
-                              </div>
-                            )}
-                          </div>
-
-                          {/* Group: Preferences */}
-                          <div className="flex flex-col gap-1.5">
-                            <span className="text-[11px] font-bold text-white/40 px-1 uppercase tracking-wider">
-                              {tEn('settingsPreferences')}
-                            </span>
-                            <SettingsRow
-                              icon={Palette}
-                              title={tEn('appearance')}
-                              subtitle={tEn('appearanceDesc')}
-                              onClick={() => pushNav('appearance')}
-                              trailing={
-                                <>
-                                  <div className="w-3.5 h-3.5 rounded-full border border-white/30" style={{ backgroundColor: themeColor }} />
-                                  <ChevronRight size={18} className="text-white/40" />
-                                </>
-                              }
-                            />
-                            <PushNotificationsCard
-                              lang="en"
-                              isSignedIn={Boolean(isSignedIn && user)}
-                              onAuthRequired={() => {
-                                setIsSettingsMenuOpen(false);
-                                handleAuthAction();
-                              }}
-                            />
-                            {(hasSpotifyAccess || isSpotifyConnected) && (
-                            <SettingsRow
-                              icon={Radio}
-                              iconProps={{ strokeWidth: 2.5 }}
-                              iconClassName={isSpotifyConnected ? 'w-9 h-9 rounded-xl flex items-center justify-center shrink-0 bg-emerald-500/15 text-emerald-400 shadow-[0_0_14px_rgba(52,211,153,0.3)]' : undefined}
-                              title={tEn('spotify')}
-                              subtitle={isSpotifyConnected
-                                ? tEn('spotifyLinked')
-                                : hasSpotifyAccess
-                                ? tEn('spotifySync')
-                                : tEn('spotifyBeta')}
-                              trailing={isSpotifyConnected ? (
-                                <button
-                                  type="button"
-                                  onClick={handleDisconnectSpotify}
-                                  className="px-3.5 py-1.5 rounded-xl text-xs font-bold bg-white/10 hover:bg-red-500/20 text-white/70 hover:text-red-400 transition-all cursor-pointer active:scale-95"
-                                >
-                                  {tEn('disconnect')}
-                                </button>
-                              ) : (
-                                <button
-                                  type="button"
-                                  onClick={() => {
-                                    if (!hasSpotifyAccess) {
-                                      pushNav('spotifyInvite');
-                                    } else {
-                                      const loginUrl = typeof window !== 'undefined' && (window.__TAURI_INTERNALS__ || window.location.protocol === 'tauri:') ? 'https://bokra101.vercel.app/api/spotify/login' : '/api/spotify/login';
-                                      window.location.href = loginUrl;
-                                    }
-                                  }}
-                                  className="px-3.5 py-1.5 rounded-xl text-xs font-black bg-white text-black hover:bg-white/90 transition-all active:scale-95 flex items-center gap-1.5 shadow-md cursor-pointer"
-                                >
-                                  {tEn('connect')}
-                                </button>
-                              )}
-                            />
-                            )}
-                          </div>
-
-                          {/* Group: Activity & Privacy */}
-                          <div className="flex flex-col gap-1.5">
-                            <span className="text-[11px] font-bold text-white/40 px-1 uppercase tracking-wider">
-                              {tEn('settingsActivity')}
-                            </span>
-                            <SettingsRow
-                              icon={BarChart2}
-                              title={tEn('analytics')}
-                              subtitle={tEn('analyticsDesc')}
-                              onClick={() => pushNav('analytics')}
-                            />
-                            <SettingsRow
-                              icon={Users}
-                              title={tEn('friendsTitle')}
-                              subtitle={tEn('friendsDesc')}
-                              onClick={() => pushNav('friends')}
-                            />
-                            <SettingsRow
-                              icon={Shield}
-                              title={tEn('privacy')}
-                              subtitle="Ghost mode & sharing controls"
-                              onClick={() => pushNav('privacy')}
-                            />
-                            <SettingsRow
-                              icon={ShieldAlert}
-                              title={tEn('emergencyCards')}
-                              subtitle={tEn('emergencyCardsDesc')}
-                              onClick={() => pushNav('cards')}
-                            />
-                          </div>
-
-                          {/* Group: App & Support */}
-                          <div className="flex flex-col gap-1.5">
-                            <span className="text-[11px] font-bold text-white/40 px-1 uppercase tracking-wider">
-                              {tEn('settingsAppSupport')}
-                            </span>
-                            <SettingsRow
-                              icon={RotateCcw}
-                              iconProps={{ className: updateInfo.isChecking ? 'animate-spin' : '' }}
-                              className={`w-full text-left p-4 rounded-2xl border transition-all cursor-pointer flex items-center justify-between ${
-                                updateInfo.hasUpdate
-                                  ? 'bg-gradient-to-r from-emerald-500/15 via-emerald-500/10 to-teal-500/15 border-emerald-500/50 shadow-[0_0_20px_rgba(16,185,129,0.25)] ring-1 ring-emerald-500/40 animate-pulse'
-                                  : 'bg-white/5 hover:bg-white/10 border-white/10'
-                              }`}
-                              iconClassName={`w-9 h-9 rounded-xl flex items-center justify-center shrink-0 ${
-                                updateInfo.hasUpdate ? 'bg-emerald-500/20 text-emerald-400' : 'bg-white/10 text-white'
-                              }`}
-                              title={
-                                <span className="flex items-center gap-2">
-                                  {tEn('checkUpdates')}
-                                  {updateInfo.hasUpdate ? (
-                                    <span className="inline-flex items-center px-2 py-0.5 rounded-full bg-emerald-500 text-black text-[10px] font-mono font-black uppercase tracking-wider shadow-sm">
-                                      {tEn('updateAvailable')}
-                                    </span>
-                                  ) : (
-                                    <span className="text-[10px] font-mono text-white/40">
-                                      v{APP_CLIENT_VERSION}
-                                    </span>
-                                  )}
-                                </span>
-                              }
-                              subtitle={updateInfo.hasUpdate
-                                ? `${tEn('newVersionAvailable')} v${updateInfo.latestVersion}`
-                                : tEn('updateDesc')}
-                              onClick={() => {
-                                pushNav('update');
-                                checkForAppUpdates(true);
-                              }}
-                              trailing={
-                                <>
-                                  {updateInfo.hasUpdate && (
-                                    <span className="w-2.5 h-2.5 rounded-full bg-emerald-400 animate-ping" />
-                                  )}
-                                  <ChevronRight size={18} className="text-white/40" />
-                                </>
-                              }
-                            />
-                            <SettingsRow
-                              icon={Sparkles}
-                              title="Quick Interactive Tour"
-                              subtitle="How to add habits, daily tasks & use all modals"
-                              onClick={() => {
-                                setIsSettingsMenuOpen(false);
-                                setIsPostLoginTourOpen(true);
-                              }}
-                            />
-                            <SettingsRow
-                              icon={BookOpen}
-                              title={tEn('howToUse')}
-                              subtitle={tEn('howToUseDesc')}
-                              href="/guide"
-                              onClick={() => setIsSettingsMenuOpen(false)}
-                            />
-                            <SettingsRow
-                              icon={Download}
-                              title={tEn('downloadApps')}
-                              subtitle={tEn('downloadAppsDesc')}
-                              href="/download"
-                              onClick={() => setIsSettingsMenuOpen(false)}
-                            />
-                            <SettingsRow
-                              icon={appLinkCopied ? Check : Share2}
-                              iconProps={appLinkCopied ? { className: 'text-emerald-400' } : {}}
-                              title={appLinkCopied ? tEn('linkCopied') : tEn('shareApp')}
-                              subtitle={tEn('shareAppDesc')}
-                              onClick={handleShareApp}
-                              trailing={appLinkCopied ? (
-                                <span className="text-xs font-mono font-bold text-emerald-400 px-2 py-0.5 rounded-full bg-emerald-500/10 border border-emerald-500/20">
-                                  {tEn('copiedBadge')}
-                                </span>
-                              ) : undefined}
-                            />
-                            <SettingsRow
-                              icon={isClearingCache ? Loader2 : RotateCcw}
-                              iconProps={isClearingCache ? { className: 'animate-spin' } : {}}
-                              title={cacheClearedSuccess ? tEn('cacheCleared') : tEn('clearCache')}
-                              subtitle={tEn('clearCacheDesc')}
-                              onClick={handleClearCache}
-                              disabled={isClearingCache}
-                              trailing={cacheClearedSuccess ? <Check size={18} className="text-emerald-400" /> : undefined}
-                            />
-                            {isAdmin && (
-                              <SettingsRow
-                                icon={Users}
-                                title={tEn('adminDashboard')}
-                                onClick={() => pushNav('admin')}
-                              />
-                            )}
-                          </div>
-
-                          {/* Group: About */}
-                          <div className="flex flex-col gap-1.5">
-                            <span className="text-[11px] font-bold text-white/40 px-1 uppercase tracking-wider">
-                              {tEn('settingsAbout')}
-                            </span>
-                            <SettingsRow
-                              icon={Info}
-                              title={tEn('aboutApp')}
-                              subtitle={tEn('aboutAppDesc')}
-                              href="/about"
-                              onClick={() => setIsSettingsMenuOpen(false)}
-                            />
-                            <SettingsRow
-                              icon={FileText}
-                              title={tEn('terms')}
-                              subtitle={tEn('termsDesc')}
-                              href="/terms"
-                              onClick={() => setIsSettingsMenuOpen(false)}
-                            />
-                            <SettingsRow
-                              icon={Shield}
-                              title={tEn('securityPrivacy')}
-                              subtitle={tEn('securityDesc')}
-                              href="/security"
-                              onClick={() => setIsSettingsMenuOpen(false)}
-                            />
-                            <div className="grid grid-cols-3 gap-1.5">
-                              <a
-                                href="https://www.instagram.com/bokra.101?cplk=MTdsaGE0M3pwejMxeQ%3D%3D&utm_source=qr"
-                                target="_blank"
-                                rel="noopener noreferrer"
-                                className="p-3 rounded-2xl bg-white/5 hover:bg-white/10 border border-white/10 flex flex-col items-center gap-1 transition-colors"
-                              >
-                                <ExternalLink size={16} className="text-white/60" />
-                                <span className="text-[10px] font-bold text-white/60 text-center">{tEn('officialInstagram')}</span>
-                                <span className="text-[9px] font-mono text-white/35">@bokra.101</span>
-                              </a>
-                              <a
-                                href="mailto:bokra.support@gmail.com"
-                                className="p-3 rounded-2xl bg-white/5 hover:bg-white/10 border border-white/10 flex flex-col items-center gap-1 transition-colors"
-                              >
-                                <Mail size={16} className="text-white/60" />
-                                <span className="text-[10px] font-bold text-white/60 text-center">{tEn('supportEmail')}</span>
-                                <span className="text-[9px] font-mono text-white/35 truncate w-full text-center">bokra.support@gmail.com</span>
-                              </a>
-                              <a
-                                href="https://www.instagram.com/jj3_xx?igsh=MWVkaGI5ZjNsb3Nreg%3D%3D&utm_source=qr"
-                                target="_blank"
-                                rel="noopener noreferrer"
-                                className="p-3 rounded-2xl bg-white/5 hover:bg-white/10 border border-white/10 flex flex-col items-center gap-1 transition-colors"
-                              >
-                                <User size={16} className="text-white/60" />
-                                <span className="text-[10px] font-bold text-white/60 text-center">{tEn('creatorProfile')}</span>
-                                <span className="text-[9px] font-mono text-white/35">@jj3_xx</span>
-                              </a>
-                            </div>
-                          </div>
-
-
-
-                        </div>
-
-                        {/* Creator Signature / Footer */}
-                        <div className="flex flex-col justify-center items-center gap-2 py-4">
-                          <button
-                            type="button"
-                            onClick={handleVersionEasterEggTap}
-                            className="appearance-none bg-transparent border-0 px-4 py-2 -my-2 text-[11px] font-mono text-white/35 select-none cursor-default touch-manipulation focus:outline-none"
-                          >
-                            bokra · v{APP_CLIENT_VERSION}
-                          </button>
-                          <span className="text-[10px] font-bold tracking-widest uppercase select-none text-center text-white/40 opacity-60 hover:opacity-100 transition-opacity">
-                            {tEn('creatorSignature')} <a href="https://www.instagram.com/jj3_xx?igsh=MWVkaGI5ZjNsb3Nreg%3D%3D&utm_source=qr" target="_blank" rel="noopener noreferrer" style={{ color: themeColor }} className="underline decoration-dashed underline-offset-4 font-bold">6afra</a>
-                          </span>
-                        </div>
-                      </div>
-
-                    </div>
-                  </div>,
+                  <SettingsModal
+                    isOpen={isSettingsMenuOpen}
+                    onClose={() => popNav()}
+                    onPushNav={pushNav}
+                    tEn={tEn}
+                    isSignedIn={isSignedIn}
+                    user={user}
+                    isMounted={isMounted}
+                    avatar={avatar}
+                    isAdmin={isAdmin}
+                    themeColor={themeColor}
+                    hasSpotifyAccess={hasSpotifyAccess}
+                    isSpotifyConnected={isSpotifyConnected}
+                    updateInfo={updateInfo}
+                    appVersion={APP_CLIENT_VERSION}
+                    appLinkCopied={appLinkCopied}
+                    isClearingCache={isClearingCache}
+                    cacheClearedSuccess={cacheClearedSuccess}
+                    onSignOut={handleSignOut}
+                    onAuthAction={handleAuthAction}
+                    onResetLocalData={() => {
+                      if (typeof window !== 'undefined' && window.confirm('Clear all local habits and reset app?')) {
+                        clearUserLocalData().then(() => {
+                          resetStateToCleanDefaults();
+                          setIsSettingsMenuOpen(false);
+                        });
+                      }
+                    }}
+                    onDisconnectSpotify={handleDisconnectSpotify}
+                    onCheckUpdates={() => checkForAppUpdates(true)}
+                    onOpenTour={() => {
+                      setIsSettingsMenuOpen(false);
+                      setIsPostLoginTourOpen(true);
+                    }}
+                    onShareApp={handleShareApp}
+                    onClearCache={handleClearCache}
+                    onVersionTap={handleVersionEasterEggTap}
+                    onDismissForLink={() => setIsSettingsMenuOpen(false)}
+                  />,
                   document.body
                 )}
               </div>
