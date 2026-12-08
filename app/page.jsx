@@ -10307,27 +10307,38 @@ function AppContent({ isPreview = false }) {
               ) : null}
             </div>
 
-            {/* Contextual Evening Wrap-up Strip (shows automatically after 8 PM alongside the nightly notification until sealed) */}
+            {/* Contextual Evening Wrap-up Card (matches native bokra liquid-panel habit cards; appears after 8 PM until sealed) */}
             {isMounted && isEveningWrapWindow && activeDateStr === realTodayStr && !dayPlans?.[tomorrowStr]?.priority && (
               <button
                 type="button"
                 onClick={() => openNav('planBokra')}
-                className="w-full p-3.5 rounded-2xl bg-[#0d0d0f] hover:bg-white/[0.06] border border-white/10 hover:border-white/20 flex items-center justify-between gap-3 mt-1 text-left transition-colors cursor-pointer group"
+                className="liquid-panel relative flex items-center justify-between px-4 py-3 w-full text-left cursor-pointer select-none gap-3 active:scale-[0.99] transition-colors duration-150 group"
+                style={{
+                  borderRadius: '20px',
+                  backgroundColor: 'rgba(20, 20, 22, 0.4)',
+                  color: '#ffffff',
+                  border: '1px solid rgba(255, 255, 255, 0.15)',
+                  boxShadow: '0 4px 20px rgba(0, 0, 0, 0.4)',
+                  backdropFilter: 'blur(20px)',
+                  WebkitBackdropFilter: 'blur(20px)',
+                  minHeight: '58px',
+                }}
               >
-                <div className="flex items-center gap-3 min-w-0 flex-1">
-                  <div className="w-9 h-9 rounded-xl bg-white/[0.07] group-hover:bg-white/15 border border-white/10 flex items-center justify-center text-white shrink-0 transition-colors">
-                    <CalendarCheck2 size={16} strokeWidth={1.8} />
-                  </div>
-                  <div className="min-w-0">
-                    <div className="text-sm font-semibold text-white truncate">
-                      Close today &amp; plan bokra
-                    </div>
-                    <div className="text-[11px] text-white/45 truncate">
-                      Wrap up unfinished tasks &amp; lock tomorrow&apos;s priority
-                    </div>
+                <div className="flex flex-col gap-0.5 min-w-0 flex-1">
+                  <span className="text-[15px] font-bold tracking-tight truncate text-white">
+                    Close today &amp; plan bokra
+                  </span>
+                  <div className="flex items-center gap-1.5 flex-wrap mt-0.5">
+                    <span className="text-[9px] font-mono font-bold px-1.5 py-0.5 rounded-md flex items-center gap-1 bg-white/10 text-white/70">
+                      <CalendarCheck2 size={9} />
+                      <span>Nightly wrap-up · 20:00</span>
+                    </span>
                   </div>
                 </div>
-                <ChevronRight size={15} className="text-white/35 group-hover:text-white/80 shrink-0 transition-colors" />
+                <ChevronRight
+                  size={16}
+                  className="text-white/60 group-hover:text-white transition-colors shrink-0"
+                />
               </button>
             )}
 
@@ -10553,27 +10564,38 @@ function AppContent({ isPreview = false }) {
                 </div>
               </div>
 
-              {/* Contextual Evening Wrap-up Strip (Desktop: shows automatically after 8 PM alongside the nightly notification until sealed) */}
+              {/* Contextual Evening Wrap-up Card (Desktop: matches native bokra liquid-panel habit cards; appears after 8 PM until sealed) */}
               {isMounted && isEveningWrapWindow && activeDateStr === realTodayStr && !dayPlans?.[tomorrowStr]?.priority && (
                 <button
                   type="button"
                   onClick={() => openNav('planBokra')}
-                  className="w-full p-4 rounded-2xl bg-[#0d0d0f] hover:bg-white/[0.06] border border-white/10 hover:border-white/20 flex items-center justify-between gap-3 text-left transition-colors cursor-pointer group"
+                  className="liquid-panel relative flex items-center justify-between px-4 py-3 w-full text-left cursor-pointer select-none gap-3 active:scale-[0.99] transition-colors duration-150 group"
+                  style={{
+                    borderRadius: '20px',
+                    backgroundColor: 'rgba(20, 20, 22, 0.4)',
+                    color: '#ffffff',
+                    border: '1px solid rgba(255, 255, 255, 0.15)',
+                    boxShadow: '0 4px 20px rgba(0, 0, 0, 0.4)',
+                    backdropFilter: 'blur(20px)',
+                    WebkitBackdropFilter: 'blur(20px)',
+                    minHeight: '58px',
+                  }}
                 >
-                  <div className="flex items-center gap-3 min-w-0 flex-1">
-                    <div className="w-9 h-9 rounded-xl bg-white/[0.07] group-hover:bg-white/15 border border-white/10 flex items-center justify-center text-white shrink-0 transition-colors">
-                      <CalendarCheck2 size={16} strokeWidth={1.8} />
-                    </div>
-                    <div className="min-w-0">
-                      <div className="text-sm font-semibold text-white truncate">
-                        Close today &amp; plan bokra
-                      </div>
-                      <div className="text-[11px] text-white/45 truncate">
-                        Wrap up unfinished tasks &amp; lock tomorrow&apos;s priority
-                      </div>
+                  <div className="flex flex-col gap-0.5 min-w-0 flex-1">
+                    <span className="text-[15px] font-bold tracking-tight truncate text-white">
+                      Close today &amp; plan bokra
+                    </span>
+                    <div className="flex items-center gap-1.5 flex-wrap mt-0.5">
+                      <span className="text-[9px] font-mono font-bold px-1.5 py-0.5 rounded-md flex items-center gap-1 bg-white/10 text-white/70">
+                        <CalendarCheck2 size={9} />
+                        <span>Nightly wrap-up · 20:00</span>
+                      </span>
                     </div>
                   </div>
-                  <ChevronRight size={15} className="text-white/35 group-hover:text-white/80 shrink-0 transition-colors" />
+                  <ChevronRight
+                    size={16}
+                    className="text-white/60 group-hover:text-white transition-colors shrink-0"
+                  />
                 </button>
               )}
 
