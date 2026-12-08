@@ -915,7 +915,7 @@ export default function BokraLandingPage() {
           >
             <div className="inline-flex items-center gap-2 text-xs font-mono text-white/50">
               <Bell size={13} />
-              <span>21:30 Nightly Notification</span>
+              <span>20:00 Nightly Notification</span>
             </div>
             <h2 className="text-3xl sm:text-5xl font-semibold tracking-[-0.035em] leading-[1.08] text-white">
               Close today cleanly.
@@ -939,7 +939,7 @@ export default function BokraLandingPage() {
                 <div className="min-w-0 flex-1">
                   <div className="flex items-center justify-between gap-2">
                     <span className="text-xs font-semibold text-white">Close today &amp; plan bokra</span>
-                    <span className="text-[10px] font-mono text-white/40">21:30</span>
+                    <span className="text-[10px] font-mono text-white/40">20:00</span>
                   </div>
                   <p className="text-[11px] text-white/45 truncate mt-0.5">
                     Take 30 seconds to wrap up today and lock tomorrow&apos;s first priority.

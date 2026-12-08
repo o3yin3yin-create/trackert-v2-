@@ -35,7 +35,7 @@ export default function CompleteProfileModal({
   const [morningEnabled, setMorningEnabled] = useState(true);
   const [morningTime, setMorningTime] = useState('08:00');
   const [eveningEnabled, setEveningEnabled] = useState(true);
-  const [eveningTime, setEveningTime] = useState('21:30');
+  const [eveningTime, setEveningTime] = useState('20:00');
   const [birthday, setBirthday] = useState('');
   const [profileRole, setProfileRole] = useState('');
   const [profileField, setProfileField] = useState('');
