@@ -5,7 +5,7 @@ import { sendPush } from '@/lib/push'
 
 export { OPTIONS }
 
-const ALLOWED_NUDGE_TYPES = ['nudge', 'poke', 'cheer', 'study']
+const ALLOWED_NUDGE_TYPES = ['nudge', 'poke', 'cheer', 'study', 'birthday']
 
 export async function POST(req) {
   const ip = getClientIp(req)
@@ -81,14 +81,17 @@ export async function POST(req) {
     })
 
     const senderDisplay = me.name || me.username || 'A friend'
-    const pushBody = type === 'study' 
+    const pushTitle = type === 'birthday' ? 'Happy Birthday!' : 'bokra'
+    const pushBody = type === 'birthday'
+      ? `${senderDisplay} wished you a Happy Birthday!`
+      : type === 'study' 
       ? `${senderDisplay} asks to study together.` 
       : type === 'cheer'
       ? `${senderDisplay} cheered you on!`
       : `${senderDisplay} nudged you.`
 
     await sendPush(targetUser.id, {
-      title: 'bokra',
+      title: pushTitle,
       body: pushBody,
       url: '/',
       tag: `nudge:${me.id}`,

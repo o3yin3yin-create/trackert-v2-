@@ -5,7 +5,7 @@ import {
   Users, Plus, X, Search, Check, Copy, Share2, 
   Shield, AlertCircle, Loader2, ChevronLeft, ChevronRight,
   Music, Plane, Clock, MoreHorizontal, ShieldAlert, Trash2, Lock,
-  Pin, CalendarDays, Eye, Timer, BookOpen
+  Pin, CalendarDays, Eye, Timer, BookOpen, Cake
 } from 'lucide-react';
 import { apiFetch } from '@/lib/api';
 import { translations } from '@/lib/translations';
@@ -724,6 +724,12 @@ export default function FriendsModal({
                     <Check size={10} strokeWidth={3.5} />
                   </span>
                 )}
+                {selectedFriend.user?.isBirthdayToday && (
+                  <span className="inline-flex items-center gap-1 px-2 py-0.5 rounded-full bg-[#E5C890]/30 text-[#111113] border border-[#D4B274]/50 text-[10px] font-mono font-bold shrink-0">
+                    <Cake size={10} strokeWidth={2.2} />
+                    <span>Birthday</span>
+                  </span>
+                )}
               </div>
               <span className="text-[13px] text-[#525252] truncate leading-tight mt-0.5">
                 {presence.status}
@@ -1130,6 +1136,30 @@ export default function FriendsModal({
               Listen along
             </button>
           </div>
+        )}
+
+        {/* Birthday Wish Banner (when today is this friend's birthday) */}
+        {selectedFriend.user?.isBirthdayToday && (
+          <button
+            type="button"
+            disabled={nudgingFriendUser === selectedFriend.user?.username}
+            onClick={() => {
+              const targetUser = selectedFriend.user?.username;
+              if (targetUser) {
+                setNudgingFriendUser(targetUser);
+                setTimeout(() => setNudgingFriendUser(null), 3000);
+                apiFetch('/api/friends/nudge', {
+                  method: 'POST',
+                  body: JSON.stringify({ username: targetUser, type: 'birthday' })
+                }).catch(() => {});
+              }
+              showToast(`Sent Birthday wishes to ${friendName}!`);
+            }}
+            className="w-full py-3.5 px-4 rounded-2xl bg-[#E5C890] hover:bg-[#dec080] text-[#111113] font-bold text-sm flex items-center justify-center gap-2 transition-colors active:scale-[0.98] cursor-pointer disabled:opacity-50"
+          >
+            <Cake size={16} strokeWidth={2.2} />
+            <span>{nudgingFriendUser === selectedFriend.user?.username ? 'Birthday wish sent!' : `Wish ${friendName} Happy Birthday`}</span>
+          </button>
         )}
 
         {/* Main Action Buttons */}
@@ -1549,6 +1579,15 @@ export default function FriendsModal({
                                 {(f.user?.isAdmin || ['omar', 'helbawy', 'omarelhelbawy'].includes(String(f.user?.username || '').toLowerCase())) && (
                                   <span className="inline-flex items-center justify-center w-3.5 h-3.5 rounded-full bg-amber-400/20 text-amber-300 border border-amber-400/40 shrink-0 ml-0.5" title="Verified">
                                     <Check size={8} strokeWidth={3.5} />
+                                  </span>
+                                )}
+                                {f.user?.isBirthdayToday && (
+                                  <span
+                                    className="inline-flex items-center gap-1 px-1.5 py-0.5 rounded-md bg-[#E5C890]/15 text-[#E5C890] border border-[#E5C890]/35 text-[9px] font-mono font-bold shrink-0"
+                                    title="Birthday today"
+                                  >
+                                    <Cake size={9} strokeWidth={2.2} />
+                                    <span>Birthday</span>
                                   </span>
                                 )}
                                 {pinnedFriendUsername && (pinnedFriendUsername.toLowerCase() === (f.user?.username || f.displayName || '').toLowerCase()) && (

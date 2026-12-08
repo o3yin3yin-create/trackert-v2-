@@ -1,5 +1,5 @@
 "use client";
-import { Bell, SlidersHorizontal, Palette, Sparkles, Target, Focus, Check, Plus, Trash2, Edit2, X, Home, BarChart2, ChevronDown, ChevronUp, ListChecks, ChevronLeft, ChevronRight, BookOpen, Download, RotateCcw, Timer, ShieldAlert, Shield, Settings, Play, Pause, Moon, Sun, Clock, Flame, PlaneTakeoff, Loader2, Globe, Volume2, VolumeX, Compass, Navigation, Map as MapIcon, Plane, Maximize, Minimize, Dices, Users, User, Calendar, CalendarDays, CalendarCheck2, MapPin, Radio, Music, LayoutGrid, Share2, ExternalLink, Hourglass, GraduationCap, Briefcase, FileText, Dumbbell, Pin, LogOut, Mail, Info, Headphones, Lock, Camera, Upload } from 'lucide-react';
+import { Bell, SlidersHorizontal, Palette, Sparkles, Target, Focus, Check, Plus, Trash2, Edit2, X, Home, BarChart2, ChevronDown, ChevronUp, ListChecks, ChevronLeft, ChevronRight, BookOpen, Download, RotateCcw, Timer, ShieldAlert, Shield, Settings, Play, Pause, Moon, Sun, Clock, Flame, PlaneTakeoff, Loader2, Globe, Volume2, VolumeX, Compass, Navigation, Map as MapIcon, Plane, Maximize, Minimize, Dices, Users, User, Calendar, CalendarDays, CalendarCheck2, Cake, MapPin, Radio, Music, LayoutGrid, Share2, ExternalLink, Hourglass, GraduationCap, Briefcase, FileText, Dumbbell, Pin, LogOut, Mail, Info, Headphones, Lock, Camera, Upload } from 'lucide-react';
 import React, { useState, useEffect, useRef, useCallback, useMemo, Component } from 'react';
 import { createPortal } from 'react-dom';
 import { useUser, useAuth, useClerk, Show, SignInButton, SignUpButton, UserButton, SignIn, SignUp } from '../components/AuthBridge';
@@ -43,6 +43,7 @@ const CompleteProfileModal = dynamic(() => import('../components/CompleteProfile
 const PostGoogleOnboarding = dynamic(() => import('../components/PostGoogleOnboarding'), { ssr: false });
 const AnalyticsModal = dynamic(() => import('../components/AnalyticsModal'), { ssr: false });
 const PlanBokraModal = dynamic(() => import('../components/PlanBokraModal'), { ssr: false });
+const BirthdayCelebrationModal = dynamic(() => import('../components/BirthdayCelebrationModal'), { ssr: false });
 const SettingsModal = dynamic(() => import('../components/SettingsModal'), { ssr: false });
 import { NotificationGateModal, PreLoginWelcomeTourModal, PostLoginQuickTourModal } from '../components/OnboardingFlowModals';
 import DominoesEasterEggModal from '../components/DominoesEasterEggModal';
@@ -1856,7 +1857,9 @@ function AppContent({ isPreview = false }) {
           const latest = eligibleNotifs[0];
           if (latest.id !== currentNotifIdRef.current) {
             currentNotifIdRef.current = latest.id;
-            const notifMsg = latest.type === 'cheer'
+            const notifMsg = latest.type === 'birthday'
+              ? 'wished you a Happy Birthday!'
+              : latest.type === 'cheer'
               ? 'cheered you on'
               : latest.type === 'study'
                 ? 'asked to study together'
@@ -2099,6 +2102,20 @@ function AppContent({ isPreview = false }) {
             return prevMission;
           });
         }
+        // Check if today is the user's birthday (MM-DD)
+        if (typeof p.birthday === 'string' && /^\d{4}-\d{2}-\d{2}$/.test(p.birthday)) {
+          setUserBirthday(p.birthday);
+          const nowDate = new Date();
+          const todayMMDD = `${String(nowDate.getMonth() + 1).padStart(2, '0')}-${String(nowDate.getDate()).padStart(2, '0')}`;
+          if (p.birthday.slice(5) === todayMMDD) {
+            setIsBirthdayToday(true);
+            const celebKey = `bokra_birthday_celebrated_${nowDate.getFullYear()}`;
+            if (typeof window !== 'undefined' && !localStorage.getItem(celebKey)) {
+              setIsBirthdayModalOpen(true);
+              try { localStorage.setItem(celebKey, 'true'); } catch (_) {}
+            }
+          }
+        }
         const hasAvatar = Boolean(avatar && typeof avatar === 'string' && avatar.trim() !== '');
         const hasAllFields = Boolean(
           p.profileCompleted &&
@@ -2200,6 +2217,10 @@ function AppContent({ isPreview = false }) {
   const [isAnalyticsModalOpen, setIsAnalyticsModalOpen] = useState(false);
   const [isPlanBokraOpen, setIsPlanBokraOpen] = useState(false);
   const [isEveningWrapWindow, setIsEveningWrapWindow] = useState(false);
+  const [userBirthday, setUserBirthday] = useState('');
+  const [isBirthdayToday, setIsBirthdayToday] = useState(false);
+  const [isBirthdayModalOpen, setIsBirthdayModalOpen] = useState(false);
+  const preBirthdayThemeRef = useRef(null);
   const [dayPlans, setDayPlans] = useState(() => {
     if (typeof window !== 'undefined') {
       try {
@@ -3899,7 +3920,7 @@ function AppContent({ isPreview = false }) {
     }
   };
 
-  // Deep-link from nightly push notification (?open=planBokra)
+  // Deep-link from nightly push notification (?open=planBokra) or birthday preview (?birthdayDemo=1)
   useEffect(() => {
     if (typeof window === 'undefined') return;
     const params = new URLSearchParams(window.location.search);
@@ -3908,6 +3929,13 @@ function AppContent({ isPreview = false }) {
       const nextSearch = params.toString();
       window.history.replaceState({}, '', `${window.location.pathname}${nextSearch ? `?${nextSearch}` : ''}`);
       openNav('planBokra');
+    } else if (params.get('birthdayDemo') === '1') {
+      const nowDate = new Date();
+      const mm = String(nowDate.getMonth() + 1).padStart(2, '0');
+      const dd = String(nowDate.getDate()).padStart(2, '0');
+      setUserBirthday(`${nowDate.getFullYear() - 22}-${mm}-${dd}`);
+      setIsBirthdayToday(true);
+      setIsBirthdayModalOpen(true);
     }
   }, []);
 
@@ -9828,6 +9856,24 @@ function AppContent({ isPreview = false }) {
                     >
                       Wave Back
                     </button>
+                  ) : activeInAppNotification.type === 'birthday' ? (
+                    <button
+                      type="button"
+                      onClick={() => {
+                        const targetUser = activeInAppNotification.user?.username;
+                        if (targetUser) {
+                          apiFetch('/api/friends/nudge', {
+                            method: 'POST',
+                            body: JSON.stringify({ username: targetUser, type: 'cheer' })
+                          }).catch(() => {});
+                        }
+                        handleDismissNotification(activeInAppNotification.id, false, 'birthday', targetUser);
+                      }}
+                      className="px-3 py-1.5 rounded-xl bg-[#E5C890] text-black font-bold text-xs hover:opacity-90 active:scale-95 transition-all shadow-sm cursor-pointer flex items-center gap-1"
+                    >
+                      <Cake size={13} />
+                      Say Thanks
+                    </button>
                   ) : (
                     <button
                       type="button"
@@ -10217,6 +10263,48 @@ function AppContent({ isPreview = false }) {
               </div>
             </div>
 
+            {/* Birthday Card on Home (All day on user's birthday — matches native liquid-panel style) */}
+            {isMounted && isBirthdayToday && (
+              <button
+                type="button"
+                onClick={() => setIsBirthdayModalOpen(true)}
+                className="liquid-panel relative flex items-center justify-between px-4 py-3 w-full text-left cursor-pointer select-none gap-3 active:scale-[0.99] transition-colors duration-150 group"
+                style={{
+                  borderRadius: '20px',
+                  backgroundColor: 'rgba(229, 200, 144, 0.08)',
+                  color: '#ffffff',
+                  border: '1px solid rgba(229, 200, 144, 0.35)',
+                  boxShadow: '0 4px 20px rgba(0, 0, 0, 0.4)',
+                  backdropFilter: 'blur(20px)',
+                  WebkitBackdropFilter: 'blur(20px)',
+                  minHeight: '58px',
+                }}
+              >
+                <div className="flex flex-col gap-0.5 min-w-0 flex-1">
+                  <span className="text-[15px] font-bold tracking-tight truncate text-white">
+                    Happy Birthday{user?.firstName ? `, ${user.firstName}` : ''}
+                  </span>
+                  <div className="flex items-center gap-1.5 flex-wrap mt-0.5">
+                    <span
+                      className="text-[9px] font-mono font-bold px-1.5 py-0.5 rounded-md flex items-center gap-1"
+                      style={{ backgroundColor: 'rgba(229, 200, 144, 0.16)', color: '#E5C890' }}
+                    >
+                      <Cake size={9} />
+                      <span>
+                        {finishedTickets.some((t) => t.id === `BDAY-${new Date().getFullYear()}`)
+                          ? 'Birthday Pass stamped'
+                          : 'Claim your Birthday Pass'}
+                      </span>
+                    </span>
+                  </div>
+                </div>
+                <ChevronRight
+                  size={16}
+                  className="text-[#E5C890]/80 group-hover:text-[#E5C890] transition-colors shrink-0"
+                />
+              </button>
+            )}
+
             {/* Sealed Priority from Yesterday (if set for activeDateStr) */}
             {dayPlans?.[activeDateStr]?.priority && (
               <button
@@ -10402,6 +10490,48 @@ function AppContent({ isPreview = false }) {
                   </div>
                 </div>
               </div>
+
+              {/* Birthday Card on Desktop Home */}
+              {isMounted && isBirthdayToday && (
+                <button
+                  type="button"
+                  onClick={() => setIsBirthdayModalOpen(true)}
+                  className="liquid-panel relative flex items-center justify-between px-4 py-3 w-full text-left cursor-pointer select-none gap-3 active:scale-[0.99] transition-colors duration-150 group"
+                  style={{
+                    borderRadius: '20px',
+                    backgroundColor: 'rgba(229, 200, 144, 0.08)',
+                    color: '#ffffff',
+                    border: '1px solid rgba(229, 200, 144, 0.35)',
+                    boxShadow: '0 4px 20px rgba(0, 0, 0, 0.4)',
+                    backdropFilter: 'blur(20px)',
+                    WebkitBackdropFilter: 'blur(20px)',
+                    minHeight: '58px',
+                  }}
+                >
+                  <div className="flex flex-col gap-0.5 min-w-0 flex-1">
+                    <span className="text-[15px] font-bold tracking-tight truncate text-white">
+                      Happy Birthday{user?.firstName ? `, ${user.firstName}` : ''}
+                    </span>
+                    <div className="flex items-center gap-1.5 flex-wrap mt-0.5">
+                      <span
+                        className="text-[9px] font-mono font-bold px-1.5 py-0.5 rounded-md flex items-center gap-1"
+                        style={{ backgroundColor: 'rgba(229, 200, 144, 0.16)', color: '#E5C890' }}
+                      >
+                        <Cake size={9} />
+                        <span>
+                          {finishedTickets.some((t) => t.id === `BDAY-${new Date().getFullYear()}`)
+                            ? 'Birthday Pass stamped'
+                            : 'Claim your Birthday Pass'}
+                        </span>
+                      </span>
+                    </div>
+                  </div>
+                  <ChevronRight
+                    size={16}
+                    className="text-[#E5C890]/80 group-hover:text-[#E5C890] transition-colors shrink-0"
+                  />
+                </button>
+              )}
 
               {/* Dynamic Widgets (Under Mission Card) */}
               <div className="grid grid-cols-2 gap-3 items-start w-full empty:hidden">
@@ -10636,6 +10766,37 @@ function AppContent({ isPreview = false }) {
               dailyTasks={dailyTasks}
               existingPlanForTomorrow={dayPlans?.[tomorrowStr] || null}
               onSealDay={handleSealDay}
+            />,
+            document.body
+          )}
+
+          {isBirthdayModalOpen && typeof document !== 'undefined' && createPortal(
+            <BirthdayCelebrationModal
+              isOpen={isBirthdayModalOpen}
+              onClose={() => setIsBirthdayModalOpen(false)}
+              userName={user?.fullName || user?.firstName || (isPreview ? 'Omar' : 'Explorer')}
+              birthday={userBirthday}
+              alreadyClaimed={finishedTickets.some((t) => t.id === `BDAY-${new Date().getFullYear()}`)}
+              isWearingGold={String(themeColor || '').toLowerCase() === '#e5c890'}
+              stats={{ habitsCount: habits.length, ticketsCount: finishedTickets.length }}
+              onClaimPass={(ticket) => {
+                handleSaveFinishedTicket(ticket);
+                markLocalMutation();
+              }}
+              onToggleBirthdayGold={(enable) => {
+                if (enable) {
+                  if (String(themeColor || '').toLowerCase() !== '#e5c890') {
+                    preBirthdayThemeRef.current = themeColor;
+                  }
+                  setThemeColor('#E5C890');
+                  if (typeof window !== 'undefined') localStorage.setItem('daybase_themeColor', '#E5C890');
+                } else {
+                  const restore = preBirthdayThemeRef.current || '#ededed';
+                  setThemeColor(restore);
+                  if (typeof window !== 'undefined') localStorage.setItem('daybase_themeColor', restore);
+                }
+                markLocalMutation();
+              }}
             />,
             document.body
           )}

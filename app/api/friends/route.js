@@ -86,8 +86,23 @@ export async function GET(req) {
         otherUser.username && mySharedList.some((u) => String(u || '').toLowerCase() === otherUser.username.toLowerCase())
       )
 
+      // Safely check if today (MM-DD) is this friend's birthday without leaking birth year/date
+      let isBirthdayToday = false
+      if (!otherPriv.ghostMode && typeof otherPriv.birthday === 'string' && /^\d{4}-\d{2}-\d{2}$/.test(otherPriv.birthday)) {
+        try {
+          const tz = otherUser.timezone || 'Africa/Cairo'
+          const parts = new Intl.DateTimeFormat('en-US', { timeZone: tz, month: '2-digit', day: '2-digit' }).formatToParts(new Date())
+          const mm = parts.find((p) => p.type === 'month')?.value
+          const dd = parts.find((p) => p.type === 'day')?.value
+          if (mm && dd && otherPriv.birthday.slice(5) === `${mm}-${dd}`) {
+            isBirthdayToday = true
+          }
+        } catch (_) {}
+      }
+
       const userWithSchedule = {
         ...other,
+        isBirthdayToday,
         hasSharedScheduleWithMe: hasSharedWithMe,
         iSharedScheduleWithThem: iSharedWithThem,
         weeklySchedule: hasSharedWithMe
