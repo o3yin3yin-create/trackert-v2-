@@ -1,7 +1,7 @@
 'use client';
 
 import React, { useEffect, useMemo, useRef, useState } from 'react';
-import { ArrowRight, Check, ChevronLeft, Moon, RotateCcw, Trash2, X } from 'lucide-react';
+import { ArrowRight, CalendarCheck2, Check, ChevronLeft, RotateCcw, Trash2, X } from 'lucide-react';
 
 function formatFocus(sec) {
   const mins = Math.round((sec || 0) / 60);
@@ -312,7 +312,7 @@ const PlanBokraModal = React.memo(function PlanBokraModal({
                   </div>
                 ) : (
                   <div className="py-3 text-xs text-white/45 flex items-center gap-2">
-                    <Moon size={14} strokeWidth={1.6} className="text-white/35" />
+                    <CalendarCheck2 size={14} strokeWidth={1.6} className="text-white/45" />
                     <span>All of today&apos;s tasks are done</span>
                   </div>
                 )}

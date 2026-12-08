@@ -463,10 +463,11 @@ export function SignIn({ onClose, embedded = false }) {
   }, []);
 
   return (
-    <div className="w-full max-w-[370px] mx-auto rounded-[28px] bg-[#101013] border border-white/[0.12] shadow-[0_24px_80px_rgba(0,0,0,0.95)] select-none relative overflow-hidden p-5 sm:p-6">
-      {/* Top 1px subtle specular highlight */}
-      <div className="pointer-events-none absolute inset-x-8 top-0 h-px bg-gradient-to-r from-transparent via-white/30 to-transparent" />
-
+    <div
+      className={`w-full ${
+        embedded ? 'max-w-full' : 'max-w-[400px]'
+      } mx-auto rounded-3xl bg-[#0d0d0f] border border-white/10 select-none relative overflow-hidden p-5 sm:p-6`}
+    >
       {/* Optional Close Button */}
       {onClose && (
         <button
@@ -479,8 +480,8 @@ export function SignIn({ onClose, embedded = false }) {
         </button>
       )}
 
-      {/* Top Status & Identity Row (No duplicate huge blurred logo when embedded) */}
-      <div className="flex items-center justify-between gap-3 pb-4 mb-4 border-b border-white/[0.07]">
+      {/* Top Status & Identity Row */}
+      <div className="flex items-center justify-between gap-3 pb-4 mb-4 border-b border-white/[0.08]">
         <div className="flex items-center gap-3 min-w-0 text-left">
           {!embedded && (
             <div className="w-9 h-9 rounded-xl bg-white/[0.06] border border-white/10 flex items-center justify-center shrink-0">
@@ -501,37 +502,36 @@ export function SignIn({ onClose, embedded = false }) {
           </div>
         </div>
 
-        <span className="inline-flex items-center gap-1.5 px-2.5 py-1 rounded-full bg-emerald-500/10 border border-emerald-500/20 text-[10px] font-mono font-semibold text-emerald-400 shrink-0">
-          <span className="w-1.5 h-1.5 rounded-full bg-emerald-400" />
-          <span>Cloud Sync</span>
+        <span className="inline-flex items-center px-2.5 py-1 rounded-full bg-white/[0.06] border border-white/10 text-[10px] font-mono text-white/65 shrink-0">
+          Cloud Sync
         </span>
       </div>
 
       {/* Quick Capability Chips */}
-      <div className="grid grid-cols-2 gap-2 mb-4 text-left">
-        <div className="px-3 py-2 rounded-xl bg-white/[0.03] border border-white/[0.06] flex items-center gap-2">
+      <div className="grid grid-cols-2 gap-2.5 mb-4">
+        <div className="px-3 py-2.5 rounded-2xl bg-black border border-white/[0.08] flex items-center justify-center gap-2">
           <ShieldCheck className="w-3.5 h-3.5 text-white/70 shrink-0" />
           <span className="text-[11px] text-white/70 font-medium truncate">Encrypted Backup</span>
         </div>
-        <div className="px-3 py-2 rounded-xl bg-white/[0.03] border border-white/[0.06] flex items-center gap-2">
+        <div className="px-3 py-2.5 rounded-2xl bg-black border border-white/[0.08] flex items-center justify-center gap-2">
           <UserIcon className="w-3.5 h-3.5 text-white/70 shrink-0" />
           <span className="text-[11px] text-white/70 font-medium truncate">Multi-Device Sync</span>
         </div>
       </div>
 
       {/* High-Contrast Pill Google Button Container */}
-      <div className="w-full flex justify-center py-1 min-h-[44px]">
+      <div className="w-full flex justify-center py-0.5 min-h-[44px]">
         <div
           ref={buttonContainerRef}
-          className={`flex justify-center items-center rounded-full overflow-hidden shadow-[0_8px_25px_rgba(255,255,255,0.12)] ${!isRendered ? 'hidden' : ''}`}
-          style={{ borderRadius: '9999px', overflow: 'hidden', minWidth: '310px', minHeight: '44px' }}
+          className={`flex justify-center items-center rounded-full overflow-hidden ${!isRendered ? 'hidden' : ''}`}
+          style={{ borderRadius: '9999px', overflow: 'hidden', minWidth: '300px', minHeight: '44px' }}
         />
         {!isRendered && (
           <button
             type="button"
             onClick={signInWithGoogle}
             disabled={isSigningIn}
-            className="w-[310px] h-[44px] rounded-full bg-white hover:bg-white/95 text-black font-bold text-xs flex items-center justify-center gap-2.5 transition-all active:scale-95 cursor-pointer shadow-[0_8px_25px_rgba(255,255,255,0.15)]"
+            className="w-full h-[44px] rounded-full bg-white hover:bg-white/90 text-black font-bold text-xs flex items-center justify-center gap-2.5 transition-colors active:scale-[0.99] cursor-pointer"
           >
             {isSigningIn ? (
               <Loader2 className="w-4 h-4 animate-spin text-black" />
@@ -544,8 +544,8 @@ export function SignIn({ onClose, embedded = false }) {
       </div>
 
       {/* Minimal Terms Footer */}
-      <p className="mt-4 pt-3 border-t border-white/[0.06] text-[10px] text-white/35 text-center leading-relaxed">
-        By continuing, you agree to bokra&apos;s Terms of Service & Privacy Policy.
+      <p className="mt-4 pt-3 border-t border-white/[0.08] text-[10px] text-white/40 text-center leading-relaxed text-balance">
+        By continuing, you agree to our Terms of Service &amp; Privacy Policy.
       </p>
     </div>
   );

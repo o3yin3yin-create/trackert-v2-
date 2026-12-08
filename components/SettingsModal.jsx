@@ -4,6 +4,7 @@ import React from 'react';
 import {
   BarChart2,
   BookOpen,
+  CalendarCheck2,
   Check,
   ChevronRight,
   Download,
@@ -13,7 +14,6 @@ import {
   Loader2,
   LogOut,
   Mail,
-  Moon,
   Palette,
   Radio,
   RotateCcw,
@@ -344,7 +344,7 @@ const SettingsModal = React.memo(function SettingsModal({
                   onClick={() => onPushNav('analytics')}
                 />
                 <MonochromeRow
-                  icon={Moon}
+                  icon={CalendarCheck2}
                   title="Close today"
                   subtitle="Review day, carry tasks and plan bokra"
                   onClick={() => onPushNav('planBokra')}

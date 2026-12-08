@@ -1,7 +1,7 @@
 "use client";
 
 import React, { useEffect, useRef, useState } from 'react';
-import { X, Sun, Cake, Briefcase, Target, Check, Loader2, Camera } from 'lucide-react';
+import { X, Sun, CalendarCheck2, Cake, Briefcase, Target, Check, Loader2, Camera } from 'lucide-react';
 import { apiFetch } from '@/lib/api';
 import { compressAvatarImage } from '@/lib/compressImage';
 import AvatarIcon from './AvatarIcon';
@@ -34,6 +34,8 @@ export default function CompleteProfileModal({
 
   const [morningEnabled, setMorningEnabled] = useState(true);
   const [morningTime, setMorningTime] = useState('08:00');
+  const [eveningEnabled, setEveningEnabled] = useState(true);
+  const [eveningTime, setEveningTime] = useState('21:30');
   const [birthday, setBirthday] = useState('');
   const [profileRole, setProfileRole] = useState('');
   const [profileField, setProfileField] = useState('');
@@ -52,6 +54,10 @@ export default function CompleteProfileModal({
           if (typeof p.morningNotifyEnabled === 'boolean') setMorningEnabled(p.morningNotifyEnabled);
           if (typeof p.morningNotifyTime === 'string' && /^\d{2}:\d{2}$/.test(p.morningNotifyTime)) {
             setMorningTime(p.morningNotifyTime);
+          }
+          if (typeof p.eveningNotifyEnabled === 'boolean') setEveningEnabled(p.eveningNotifyEnabled);
+          if (typeof p.eveningNotifyTime === 'string' && /^\d{2}:\d{2}$/.test(p.eveningNotifyTime)) {
+            setEveningTime(p.eveningNotifyTime);
           }
           if (typeof p.birthday === 'string') setBirthday(p.birthday);
           if (typeof p.profileRole === 'string') setProfileRole(p.profileRole);
@@ -113,6 +119,8 @@ export default function CompleteProfileModal({
         body: JSON.stringify({
           morningNotifyEnabled: morningEnabled,
           morningNotifyTime: morningTime,
+          eveningNotifyEnabled: eveningEnabled,
+          eveningNotifyTime: eveningTime,
           birthday,
           profileRole,
           profileField: profileField.trim(),
@@ -124,6 +132,8 @@ export default function CompleteProfileModal({
         const payload = {
           morningNotifyEnabled: morningEnabled,
           morningNotifyTime: morningTime,
+          eveningNotifyEnabled: eveningEnabled,
+          eveningNotifyTime: eveningTime,
           birthday,
           profileRole,
           profileField: profileField.trim(),
@@ -253,6 +263,35 @@ export default function CompleteProfileModal({
                   value={morningTime}
                   required
                   onChange={(e) => setMorningTime(e.target.value)}
+                  className="w-full min-w-0 bg-transparent border-0 p-0 text-sm font-mono text-white outline-none appearance-none [color-scheme:dark]"
+                />
+              </div>
+            </div>
+
+            {/* 1b. Evening Wrap-up (Close Today & Plan bokra) */}
+            <div className="p-4 rounded-2xl bg-[#111113] border border-white/[0.08] space-y-3 overflow-hidden">
+              <div className="flex items-center justify-between gap-3">
+                <div className="flex items-center gap-3 min-w-0">
+                  <CalendarCheck2 size={18} strokeWidth={1.8} className="text-white shrink-0" />
+                  <div className="min-w-0">
+                    <div className="text-sm font-semibold text-white">Evening Wrap-up</div>
+                    <div className="text-[11px] text-white/45">Nightly push to close today &amp; plan bokra</div>
+                  </div>
+                </div>
+                <button
+                  type="button"
+                  onClick={() => setEveningEnabled((v) => !v)}
+                  className={`w-10 h-6 rounded-full transition-colors p-0.5 cursor-pointer shrink-0 ${eveningEnabled ? 'bg-white' : 'bg-white/15'}`}
+                  aria-label="Toggle Evening Wrap-up Reminder"
+                >
+                  <div className={`w-5 h-5 rounded-full transition-transform ${eveningEnabled ? 'translate-x-4 bg-black' : 'translate-x-0 bg-white'}`} />
+                </button>
+              </div>
+              <div className="w-full rounded-xl bg-black border border-white/10 px-3.5 py-2.5 overflow-hidden focus-within:border-white/30">
+                <input
+                  type="time"
+                  value={eveningTime}
+                  onChange={(e) => setEveningTime(e.target.value)}
                   className="w-full min-w-0 bg-transparent border-0 p-0 text-sm font-mono text-white outline-none appearance-none [color-scheme:dark]"
                 />
               </div>

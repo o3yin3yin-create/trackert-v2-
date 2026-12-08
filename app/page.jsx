@@ -1,5 +1,5 @@
 "use client";
-import { Bell, SlidersHorizontal, Palette, Sparkles, Target, Focus, Check, Plus, Trash2, Edit2, X, Home, BarChart2, ChevronDown, ChevronUp, ListChecks, ChevronLeft, ChevronRight, BookOpen, Download, RotateCcw, Timer, ShieldAlert, Shield, Settings, Play, Pause, Moon, Sun, Clock, Flame, PlaneTakeoff, Loader2, Globe, Volume2, VolumeX, Compass, Navigation, Map as MapIcon, Plane, Maximize, Minimize, Dices, Users, User, Calendar, CalendarDays, MapPin, Radio, Music, LayoutGrid, Share2, ExternalLink, Hourglass, GraduationCap, Briefcase, FileText, Dumbbell, Pin, LogOut, Mail, Info, Headphones, Lock, Camera, Upload } from 'lucide-react';
+import { Bell, SlidersHorizontal, Palette, Sparkles, Target, Focus, Check, Plus, Trash2, Edit2, X, Home, BarChart2, ChevronDown, ChevronUp, ListChecks, ChevronLeft, ChevronRight, BookOpen, Download, RotateCcw, Timer, ShieldAlert, Shield, Settings, Play, Pause, Moon, Sun, Clock, Flame, PlaneTakeoff, Loader2, Globe, Volume2, VolumeX, Compass, Navigation, Map as MapIcon, Plane, Maximize, Minimize, Dices, Users, User, Calendar, CalendarDays, CalendarCheck2, MapPin, Radio, Music, LayoutGrid, Share2, ExternalLink, Hourglass, GraduationCap, Briefcase, FileText, Dumbbell, Pin, LogOut, Mail, Info, Headphones, Lock, Camera, Upload } from 'lucide-react';
 import React, { useState, useEffect, useRef, useCallback, useMemo, Component } from 'react';
 import { createPortal } from 'react-dom';
 import { useUser, useAuth, useClerk, Show, SignInButton, SignUpButton, UserButton, SignIn, SignUp } from '../components/AuthBridge';
@@ -2291,6 +2291,15 @@ function AppContent({ isPreview = false }) {
 
   const [isAnalyticsModalOpen, setIsAnalyticsModalOpen] = useState(false);
   const [isPlanBokraOpen, setIsPlanBokraOpen] = useState(false);
+  const [isEveningWrapWindow, setIsEveningWrapWindow] = useState(false);
+  const [dismissedEveningPromptDate, setDismissedEveningPromptDate] = useState(() => {
+    if (typeof window !== 'undefined') {
+      try {
+        return localStorage.getItem('bokra_evening_prompt_dismissed_v1') || '';
+      } catch (_) {}
+    }
+    return '';
+  });
   const [dayPlans, setDayPlans] = useState(() => {
     if (typeof window !== 'undefined') {
       try {
@@ -2403,12 +2412,15 @@ function AppContent({ isPreview = false }) {
   }, [lang]);
 
   useEffect(() => {
-    const interval = setInterval(() => {
+    const checkEveningWindow = () => {
       const now = new Date();
+      setIsEveningWrapWindow(now.getHours() >= 19);
       if (now.getDate() !== baseDate.getDate()) {
         setBaseDate(now);
       }
-    }, 30000);
+    };
+    checkEveningWindow();
+    const interval = setInterval(checkEveningWindow, 30000);
     return () => clearInterval(interval);
   }, [baseDate]);
 
@@ -3986,6 +3998,18 @@ function AppContent({ isPreview = false }) {
       } catch (e) {}
     }
   };
+
+  // Deep-link from nightly push notification (?open=planBokra)
+  useEffect(() => {
+    if (typeof window === 'undefined') return;
+    const params = new URLSearchParams(window.location.search);
+    if (params.get('open') === 'planBokra') {
+      params.delete('open');
+      const nextSearch = params.toString();
+      window.history.replaceState({}, '', `${window.location.pathname}${nextSearch ? `?${nextSearch}` : ''}`);
+      openNav('planBokra');
+    }
+  }, []);
 
   // Close all modals/pages — clears the stack and returns to Home
   const closeAllModals = (skipManage = false, triggerHistoryBack = false) => {
@@ -10154,22 +10178,44 @@ function AppContent({ isPreview = false }) {
                           <ChevronRight size={15} />
                         </button>
                       </div>
+
+                      {/* Close Today & Plan bokra Action */}
+                      <button
+                        type="button"
+                        onClick={() => {
+                          setIsDatePickerOpen(false);
+                          openNav('planBokra');
+                        }}
+                        className="w-full pt-2.5 mt-0.5 border-t border-white/[0.08] flex items-center justify-between gap-2 text-left group cursor-pointer"
+                      >
+                        <div className="flex items-center gap-2 min-w-0">
+                          <div className="w-7 h-7 rounded-xl bg-white/[0.07] group-hover:bg-white/15 border border-white/[0.08] flex items-center justify-center text-white/80 group-hover:text-white shrink-0 transition-colors">
+                            <CalendarCheck2 size={14} strokeWidth={1.8} />
+                          </div>
+                          <div className="min-w-0">
+                            <div className="text-xs font-semibold text-white/90 group-hover:text-white truncate">
+                              Close today &amp; plan bokra
+                            </div>
+                            <div className="text-[10px] text-white/40 truncate">
+                              {dayPlans?.[tomorrowStr]?.priority ? 'Tomorrow planned · tap to edit' : 'Wrap up tasks & pick priority'}
+                            </div>
+                          </div>
+                        </div>
+                        {dayPlans?.[tomorrowStr]?.priority ? (
+                          <span className="text-[10px] font-mono px-2 py-0.5 rounded-full bg-white/10 text-white/75 shrink-0">
+                            Done
+                          </span>
+                        ) : (
+                          <ChevronRight size={14} className="text-white/35 group-hover:text-white/75 shrink-0 transition-colors" />
+                        )}
+                      </button>
                     </div>
                   </>
                 )}
               </div>
 
-              {/* Right: Close Today + Ambient Sound Quick Shortcut + Account Avatar */}
+              {/* Right: Ambient Sound Quick Shortcut + Account Avatar */}
               <div className="relative flex items-center justify-center gap-2 shrink-0 window-no-drag" data-no-drag>
-                <button
-                  type="button"
-                  onClick={() => openNav('planBokra')}
-                  className="w-9 h-9 rounded-full bg-white/[0.06] hover:bg-white/15 text-white/70 hover:text-white flex items-center justify-center border border-white/10 transition-all active:scale-95 cursor-pointer shadow-sm"
-                  title={isAr ? 'قفل اليوم وتخطيط بكرة' : 'Close today & plan bokra'}
-                  aria-label={isAr ? 'قفل اليوم وتخطيط بكرة' : 'Close today & plan bokra'}
-                >
-                  <Moon size={16} />
-                </button>
                 <button
                   type="button"
                   onClick={() => openNav('ambient')}
@@ -10360,6 +10406,40 @@ function AppContent({ isPreview = false }) {
                 </div>
               ) : null}
             </div>
+
+            {/* Contextual Evening Wrap-up Strip (shows only after 7 PM when today isn't sealed yet) */}
+            {isMounted && isEveningWrapWindow && activeDateStr === realTodayStr && !dayPlans?.[tomorrowStr]?.priority && dismissedEveningPromptDate !== realTodayStr && (
+              <div className="w-full p-3.5 rounded-2xl bg-[#0d0d0f] border border-white/10 flex items-center justify-between gap-3 mt-1">
+                <button
+                  type="button"
+                  onClick={() => openNav('planBokra')}
+                  className="flex items-center gap-3 min-w-0 flex-1 text-left cursor-pointer group"
+                >
+                  <div className="w-9 h-9 rounded-xl bg-white/[0.07] group-hover:bg-white/15 border border-white/10 flex items-center justify-center text-white shrink-0 transition-colors">
+                    <CalendarCheck2 size={16} strokeWidth={1.8} />
+                  </div>
+                  <div className="min-w-0">
+                    <div className="text-sm font-semibold text-white truncate">
+                      Close today &amp; plan bokra
+                    </div>
+                    <div className="text-[11px] text-white/45 truncate">
+                      Wrap up unfinished tasks &amp; lock tomorrow&apos;s priority
+                    </div>
+                  </div>
+                </button>
+                <button
+                  type="button"
+                  onClick={() => {
+                    setDismissedEveningPromptDate(realTodayStr);
+                    try { localStorage.setItem('bokra_evening_prompt_dismissed_v1', realTodayStr); } catch (_) {}
+                  }}
+                  aria-label="Dismiss for today"
+                  className="w-7 h-7 rounded-full hover:bg-white/10 text-white/35 hover:text-white/75 flex items-center justify-center shrink-0 transition-colors cursor-pointer"
+                >
+                  <X size={14} />
+                </button>
+              </div>
+            )}
 
           </div>
 
@@ -10582,6 +10662,40 @@ function AppContent({ isPreview = false }) {
                   )}
                 </div>
               </div>
+
+              {/* Contextual Evening Wrap-up Strip (Desktop: shows only after 7 PM when today isn't sealed yet) */}
+              {isMounted && isEveningWrapWindow && activeDateStr === realTodayStr && !dayPlans?.[tomorrowStr]?.priority && dismissedEveningPromptDate !== realTodayStr && (
+                <div className="w-full p-4 rounded-2xl bg-[#0d0d0f] border border-white/10 flex items-center justify-between gap-3">
+                  <button
+                    type="button"
+                    onClick={() => openNav('planBokra')}
+                    className="flex items-center gap-3 min-w-0 flex-1 text-left cursor-pointer group"
+                  >
+                    <div className="w-9 h-9 rounded-xl bg-white/[0.07] group-hover:bg-white/15 border border-white/10 flex items-center justify-center text-white shrink-0 transition-colors">
+                      <CalendarCheck2 size={16} strokeWidth={1.8} />
+                    </div>
+                    <div className="min-w-0">
+                      <div className="text-sm font-semibold text-white truncate">
+                        Close today &amp; plan bokra
+                      </div>
+                      <div className="text-[11px] text-white/45 truncate">
+                        Wrap up unfinished tasks &amp; lock tomorrow&apos;s priority
+                      </div>
+                    </div>
+                  </button>
+                  <button
+                    type="button"
+                    onClick={() => {
+                      setDismissedEveningPromptDate(realTodayStr);
+                      try { localStorage.setItem('bokra_evening_prompt_dismissed_v1', realTodayStr); } catch (_) {}
+                    }}
+                    aria-label="Dismiss for today"
+                    className="w-7 h-7 rounded-full hover:bg-white/10 text-white/35 hover:text-white/75 flex items-center justify-center shrink-0 transition-colors cursor-pointer"
+                  >
+                    <X size={14} />
+                  </button>
+                </div>
+              )}
 
             </div>
           </div>

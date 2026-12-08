@@ -83,61 +83,52 @@ export function NotificationGateModal({ isSignedIn = false, onGranted }) {
 // ============================================================================
 export function PreLoginWelcomeTourModal() {
   return (
-    <div className="fixed inset-0 z-[100100] bg-[#060608] text-white flex flex-col justify-between selection:bg-white/20 select-none overflow-y-auto font-sans">
-      {/* Subtle monochrome top ambient light */}
-      <div className="pointer-events-none fixed top-0 left-1/2 -translate-x-1/2 w-[520px] h-[240px] bg-white/[0.04] blur-[120px] rounded-full" />
-
-      {/* Top Bar (Safe-area aware for iPhone notch / Dynamic Island) */}
-      <header className="relative z-20 w-full max-w-5xl mx-auto px-6 pt-[max(3.25rem,calc(env(safe-area-inset-top,0px)+1.25rem))] pb-2 flex items-center justify-between">
-        <div className="flex items-center gap-2.5">
-          <img
-            src="/logo-transparent.webp"
-            alt="bokra"
-            className="h-8 w-auto object-contain select-none"
-          />
-        </div>
-        <span className="inline-flex items-center gap-1.5 px-3 py-1 rounded-full bg-white/[0.05] border border-white/10 text-[11px] font-mono text-white/70">
-          <span>Personal Discipline OS</span>
+    <div className="fixed inset-0 z-[100100] bg-black text-white flex flex-col justify-between selection:bg-white/20 select-none overflow-y-auto font-sans antialiased">
+      {/* Top Bar (Aligned to exact same horizontal rail as content) */}
+      <header className="relative z-20 w-full max-w-md lg:max-w-5xl mx-auto px-5 sm:px-6 pt-[max(2.5rem,calc(env(safe-area-inset-top,0px)+1.25rem))] pb-2 flex items-center justify-between">
+        <img
+          src="/logo-transparent.webp"
+          alt="bokra"
+          className="h-7 w-auto object-contain select-none opacity-95"
+        />
+        <span className="inline-flex items-center px-3 py-1 rounded-full bg-[#0d0d0f] border border-white/10 text-[11px] font-mono text-white/65">
+          Personal Discipline OS
         </span>
       </header>
 
       {/* Main Centered Welcome Hero & Sign-In */}
-      <main className="relative z-10 w-full max-w-5xl mx-auto px-6 py-4 flex-1 flex items-center justify-center">
-        <div className="w-full grid grid-cols-1 lg:grid-cols-12 gap-8 lg:gap-12 items-center">
-          {/* Left Column: Brand Manifesto & Philosophy (No repeated tour text) */}
+      <main className="relative z-10 w-full max-w-md lg:max-w-5xl mx-auto px-5 sm:px-6 py-6 flex-1 flex items-center justify-center">
+        <div className="w-full grid grid-cols-1 lg:grid-cols-12 gap-6 lg:gap-12 items-center">
+          {/* Left Column: Brand Manifesto & Philosophy */}
           <div className="lg:col-span-7 flex flex-col items-center lg:items-start text-center lg:text-left">
-            <div className="inline-flex items-center gap-2 px-3 py-1 rounded-lg bg-white/[0.04] border border-white/10 text-[11px] font-mono text-white/60 mb-4">
-              <span>Built for deep focus and consistency</span>
-            </div>
-
-            <h1 className="text-3xl sm:text-5xl font-black text-white tracking-tight leading-[1.12] mb-3.5">
+            <h1 className="text-[32px] sm:text-5xl font-black text-white tracking-tight leading-[1.1] mb-3.5">
               Own Your Today.
               <br />
-              <span className="text-white/55 font-bold">Shape Your Tomorrow.</span>
+              <span className="text-white/45 font-bold">Shape Your Tomorrow.</span>
             </h1>
 
-            <p className="text-xs sm:text-sm text-white/55 leading-relaxed max-w-md mb-6 font-normal">
-              A quiet, distraction-free dark workspace engineered for students, builders, and high performers who value real daily momentum over noise.
+            <p className="text-[13px] sm:text-sm text-white/50 leading-relaxed max-w-[36ch] sm:max-w-md mb-6 font-normal text-balance">
+              A quiet, distraction-free dark workspace built for students, builders, and high performers who value real daily momentum.
             </p>
 
-            {/* Minimalist Manifesto Pillars */}
-            <div className="w-full max-w-md grid grid-cols-1 sm:grid-cols-3 gap-2.5">
-              <div className="p-3 rounded-2xl bg-[#111114] border border-white/[0.08] flex sm:flex-col items-center sm:items-start justify-between sm:justify-start gap-1">
+            {/* Unified Manifesto Card (Mobile: 1 clean divided card aligned pixel-for-pixel with Sign-In below; Desktop: 3 symmetrical tiles) */}
+            <div className="w-full rounded-3xl bg-[#0d0d0f] border border-white/10 divide-y divide-white/[0.07] sm:divide-y-0 sm:bg-transparent sm:border-0 sm:grid sm:grid-cols-3 sm:gap-2.5 overflow-hidden">
+              <div className="px-4 py-3 sm:p-3.5 sm:rounded-2xl sm:bg-[#0d0d0f] sm:border sm:border-white/10 flex sm:flex-col items-center sm:items-start justify-between sm:justify-start gap-2 sm:gap-1">
                 <span className="text-xs font-mono font-semibold text-white whitespace-nowrap">01 · Clarity</span>
-                <span className="text-[11px] text-white/45 leading-snug">Zero clutter, pure dark UI</span>
+                <span className="text-[11px] text-white/45 leading-snug text-right sm:text-left">Zero clutter, pure dark UI</span>
               </div>
-              <div className="p-3 rounded-2xl bg-[#111114] border border-white/[0.08] flex sm:flex-col items-center sm:items-start justify-between sm:justify-start gap-1">
+              <div className="px-4 py-3 sm:p-3.5 sm:rounded-2xl sm:bg-[#0d0d0f] sm:border sm:border-white/10 flex sm:flex-col items-center sm:items-start justify-between sm:justify-start gap-2 sm:gap-1">
                 <span className="text-xs font-mono font-semibold text-white whitespace-nowrap">02 · Offline-first</span>
-                <span className="text-[11px] text-white/45 leading-snug">Local speed and cloud sync</span>
+                <span className="text-[11px] text-white/45 leading-snug text-right sm:text-left">Local speed &amp; cloud sync</span>
               </div>
-              <div className="p-3 rounded-2xl bg-[#111114] border border-white/[0.08] flex sm:flex-col items-center sm:items-start justify-between sm:justify-start gap-1">
+              <div className="px-4 py-3 sm:p-3.5 sm:rounded-2xl sm:bg-[#0d0d0f] sm:border sm:border-white/10 flex sm:flex-col items-center sm:items-start justify-between sm:justify-start gap-2 sm:gap-1">
                 <span className="text-xs font-mono font-semibold text-white whitespace-nowrap">03 · Free forever</span>
-                <span className="text-[11px] text-white/45 leading-snug">No ads, no paywalls</span>
+                <span className="text-[11px] text-white/45 leading-snug text-right sm:text-left">No ads, no paywalls</span>
               </div>
             </div>
           </div>
 
-          {/* Right Column: Official Google Sign-In Card */}
+          {/* Right Column: Official Google Sign-In Card (exact same width rail on mobile) */}
           <div className="lg:col-span-5 w-full flex flex-col items-center">
             <SignIn embedded={true} />
           </div>
@@ -145,7 +136,7 @@ export function PreLoginWelcomeTourModal() {
       </main>
 
       {/* Bottom Minimal Footer */}
-      <footer className="relative z-20 w-full max-w-5xl mx-auto px-6 pb-[max(1.75rem,calc(env(safe-area-inset-bottom,0px)+1rem))] pt-2 flex items-center justify-center lg:justify-between text-[11px] font-mono text-white/35">
+      <footer className="relative z-20 w-full max-w-md lg:max-w-5xl mx-auto px-5 sm:px-6 pb-[max(1.5rem,calc(env(safe-area-inset-bottom,0px)+1rem))] pt-2 flex items-center justify-center lg:justify-between text-[11px] font-mono text-white/35">
         <span>bokra · Crafted for daily excellence</span>
         <span className="hidden lg:inline">Web · macOS · Windows · iOS · Android</span>
       </footer>
@@ -226,9 +217,9 @@ const POST_LOGIN_TOUR_STEPS = [
     id: 'analytics_close_day_guide',
     badge: 'Step 3 of 4 · Analytics & Close Today',
     title: '91-Day Dot Matrix & Plan bokra',
-    subtitle: 'Top-right Moon icon & Settings → Analytics',
+    subtitle: 'Nightly reminder, Date menu & Settings',
     description:
-      'Tap the Moon icon each evening to review today, move or drop unfinished tasks, and pin tomorrow’s first priority. Open Analytics anytime to inspect your 91-day dot matrix, streaks and habit reliability.',
+      'Get a nightly prompt to wrap up today, move or drop unfinished tasks, and pin tomorrow’s first priority — or open it anytime from the Date menu or Settings. Check Analytics anytime for your 91-day dot matrix and streaks.',
     preview: (
       <div className="w-full p-3.5 rounded-2xl bg-[#141415] border border-white/10 flex flex-col gap-2 text-left">
         <div className="p-2.5 rounded-xl bg-[#19191b] border border-white/10 flex items-center gap-3">

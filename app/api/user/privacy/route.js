@@ -53,6 +53,12 @@ export async function POST(req) {
       if (typeof rawIncoming.morningNotifyTime === 'string' && /^([01]\d|2[0-3]):([0-5]\d)$/.test(rawIncoming.morningNotifyTime)) {
         sanitizedIncoming.morningNotifyTime = rawIncoming.morningNotifyTime
       }
+      if (typeof rawIncoming.eveningNotifyEnabled === 'boolean') {
+        sanitizedIncoming.eveningNotifyEnabled = rawIncoming.eveningNotifyEnabled
+      }
+      if (typeof rawIncoming.eveningNotifyTime === 'string' && /^([01]\d|2[0-3]):([0-5]\d)$/.test(rawIncoming.eveningNotifyTime)) {
+        sanitizedIncoming.eveningNotifyTime = rawIncoming.eveningNotifyTime
+      }
       if (typeof rawIncoming.birthday === 'string' && (/^\d{4}-\d{2}-\d{2}$/.test(rawIncoming.birthday) || rawIncoming.birthday === '')) {
         sanitizedIncoming.birthday = rawIncoming.birthday
       }
