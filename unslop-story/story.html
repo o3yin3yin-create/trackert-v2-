@@ -1,0 +1,449 @@
+<!doctype html>
+<html lang="en" class="dark">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=1440, initial-scale=1">
+  <meta name="unslop-steps" content="Spacing, Color and icons, Type and copy, Details">
+  <meta name="unslop-frame" content="260 40 920">
+  <title>bokra — Unslop Story</title>
+  <link rel="preconnect" href="https://fonts.googleapis.com">
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+  <link href="https://fonts.googleapis.com/css2?family=JetBrains+Mono:wght@400;500;700&family=Space+Grotesk:wght@400;500;600;700&display=swap" rel="stylesheet">
+  <style>
+    * { box-sizing: border-box; margin: 0; padding: 0; }
+    html, body {
+      width: 1440px;
+      min-height: 900px;
+      background: #000000;
+      color: #ffffff;
+      font-family: 'Space Grotesk', -apple-system, BlinkMacSystemFont, sans-serif;
+      -webkit-font-smoothing: antialiased;
+    }
+
+    .page {
+      position: relative;
+      width: 1440px;
+      min-height: 900px;
+      padding: 48px 24px;
+      display: flex;
+      flex-direction: column;
+      align-items: center;
+      justify-content: space-between;
+      overflow: hidden;
+    }
+
+    /* Ambient glow layer (fades out in step 2) */
+    .ambient-glow {
+      position: absolute;
+      top: 220px;
+      left: 50%;
+      transform: translateX(-50%);
+      width: 550px;
+      height: 350px;
+      background: rgba(255, 255, 255, 0.05);
+      filter: blur(120px);
+      border-radius: 175px;
+      pointer-events: none;
+      opacity: 1;
+    }
+
+    .shell {
+      position: relative;
+      z-index: 2;
+      width: 560px;
+      display: flex;
+      flex-direction: column;
+      align-items: center;
+    }
+
+    /* Top progress bar */
+    .header {
+      width: 100%;
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      gap: 16px;
+      margin-bottom: 42px;
+    }
+    .bars {
+      display: flex;
+      align-items: center;
+      gap: 6px;
+      flex: 1;
+    }
+    .bar {
+      height: 4px;
+      flex: 1;
+      border-radius: 2px;
+      background: rgba(255, 255, 255, 0.12);
+      overflow: hidden;
+    }
+    .bar.active::after {
+      content: '';
+      display: block;
+      width: 100%;
+      height: 100%;
+      background: #ffffff;
+    }
+    .skip {
+      font-family: 'JetBrains Mono', monospace;
+      font-size: 12px;
+      font-weight: 500;
+      color: rgba(255, 255, 255, 0.45);
+      padding: 4px 12px;
+    }
+
+    /* Preview card */
+    .preview-card {
+      width: 420px;
+      padding: 22px;
+      border-radius: 24px;
+      background: #121215;
+      border: 1px solid rgba(255, 255, 255, 0.12);
+      box-shadow: 0 24px 50px rgba(0, 0, 0, 0.75);
+      display: flex;
+      flex-direction: column;
+      gap: 12px;
+      margin-bottom: 34px;
+    }
+
+    .preview-head {
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      padding-bottom: 10px;
+      border-bottom: 1px solid rgba(255, 255, 255, 0.06);
+      font-family: 'JetBrains Mono', monospace;
+      font-size: 12px;
+    }
+    .preview-head-left {
+      color: rgba(255, 255, 255, 0.5);
+      text-transform: uppercase;
+      letter-spacing: 0.08em;
+    }
+    .preview-head-right {
+      color: #ffffff;
+      font-weight: 700;
+      font-variant-numeric: tabular-nums;
+    }
+
+    .habit-row {
+      padding: 14px;
+      border-radius: 16px;
+      background: rgba(255, 255, 255, 0.04);
+      border: 1px solid rgba(255, 255, 255, 0.1);
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+    }
+    .habit-left {
+      display: flex;
+      align-items: center;
+      gap: 12px;
+    }
+    .check-circle {
+      width: 28px;
+      height: 28px;
+      border-radius: 14px;
+      background: #ffffff;
+      color: #000000;
+      display: flex;
+      align-items: center;
+      justify-content: center;
+      flex-shrink: 0;
+    }
+    .habit-title {
+      font-size: 14px;
+      font-weight: 600;
+      color: #ffffff;
+      line-height: 1.3;
+    }
+    .habit-sub {
+      font-size: 11px;
+      color: rgba(255, 255, 255, 0.45);
+      font-variant-numeric: tabular-nums;
+      line-height: 1.3;
+    }
+
+    .streak-pill {
+      display: inline-flex;
+      align-items: center;
+      gap: 6px;
+      padding: 4px 10px;
+      border-radius: 13px;
+      background: rgba(255, 255, 255, 0.1);
+      color: #ffffff;
+      font-family: 'JetBrains Mono', monospace;
+      font-size: 12px;
+      font-weight: 500;
+      font-variant-numeric: tabular-nums;
+    }
+
+    /* Emoji -> Lucide icon crossfade */
+    .icon-box {
+      position: relative;
+      width: 14px;
+      height: 14px;
+      display: inline-flex;
+      align-items: center;
+      justify-content: center;
+    }
+    .icon-box .emoji-icon,
+    .icon-box .lucide-icon {
+      position: absolute;
+      inset: 0;
+      display: flex;
+      align-items: center;
+      justify-content: center;
+    }
+    .icon-box .emoji-icon {
+      font-size: 12px;
+      line-height: 14px;
+      opacity: 1;
+    }
+    .icon-box .lucide-icon {
+      opacity: 0;
+      color: rgba(255, 255, 255, 0.6);
+    }
+
+    /* Copy block */
+    .badge {
+      display: inline-flex;
+      align-items: center;
+      padding: 5px 12px;
+      border-radius: 14px;
+      background: rgba(255, 255, 255, 0.05);
+      border: 1px solid rgba(255, 255, 255, 0.12);
+      font-family: 'JetBrains Mono', monospace;
+      font-size: 10px;
+      font-weight: 700;
+      letter-spacing: 0.12em;
+      text-transform: uppercase;
+      color: rgba(255, 255, 255, 0.72);
+      margin-bottom: 13px;
+    }
+    .badge-sparkle {
+      display: inline-flex;
+      align-items: center;
+      margin-right: 6px;
+    }
+    .title {
+      font-size: 32px;
+      font-weight: 700;
+      -webkit-text-stroke: 0.45px currentColor;
+      letter-spacing: -0.025em;
+      color: #ffffff;
+      text-align: center;
+      line-height: 1.15;
+      margin-bottom: 9px;
+    }
+    .subtitle {
+      font-size: 13px;
+      font-weight: 600;
+      color: rgba(255, 255, 255, 0.72);
+      text-align: center;
+      margin-bottom: 11px;
+    }
+    .desc {
+      font-size: 13px;
+      font-weight: 500;
+      color: rgba(255, 255, 255, 0.5);
+      text-align: center;
+      line-height: 1.6;
+      max-width: 400px;
+      margin-bottom: 34px;
+    }
+
+    /* Primary button */
+    .cta {
+      width: 420px;
+      height: 52px;
+      border-radius: 16px;
+      background: #ffffff;
+      color: #000000;
+      font-size: 14px;
+      font-weight: 700;
+      letter-spacing: 0.02em;
+      display: flex;
+      align-items: center;
+      justify-content: center;
+      gap: 10px;
+      box-shadow: 0 0 25px rgba(255, 255, 255, 0.2);
+    }
+
+    /* ================= STEP 1: SPACING ================= */
+    .s1 .header { margin-bottom: 32px; }
+    .s1 .bars { gap: 8px; }
+    .s1 .preview-card { padding: 24px; margin-bottom: 32px; }
+    .s1 .preview-head { padding-bottom: 12px; }
+    .s1 .habit-row { padding: 16px; }
+    .s1 .badge { padding: 4px 12px; margin-bottom: 16px; }
+    .s1 .title { margin-bottom: 12px; }
+    .s1 .subtitle { margin-bottom: 12px; }
+    .s1 .desc { margin-bottom: 32px; }
+    .s1 .cta { height: 48px; gap: 8px; }
+
+    /* ================= STEP 2: COLOR AND ICONS ================= */
+    .s2 .ambient-glow { opacity: 0; }
+    .s2 .preview-card {
+      background: #141415;
+      border-color: rgba(255, 255, 255, 0.08);
+      box-shadow: 0 0 0 rgba(0, 0, 0, 0);
+    }
+    .s2 .habit-row {
+      background: #19191b;
+      border-color: rgba(255, 255, 255, 0.08);
+    }
+    .s2 .streak-pill {
+      background: rgba(255, 255, 255, 0.06);
+      color: rgba(255, 255, 255, 0.85);
+    }
+    .s2 .icon-box .emoji-icon { opacity: 0; }
+    .s2 .icon-box .lucide-icon { opacity: 1; }
+    .s2 .badge {
+      background: rgba(255, 255, 255, 0.04);
+      border-color: rgba(255, 255, 255, 0.08);
+    }
+    .s2 .badge-sparkle { margin-right: 0; }
+    .s2 .cta {
+      background: #ededed;
+      color: #141415;
+      box-shadow: 0 0 0 rgba(255, 255, 255, 0);
+    }
+
+    /* ================= STEP 3: TYPE AND COPY ================= */
+    .s3 .preview-head-left {
+      text-transform: none;
+      letter-spacing: 0em;
+    }
+    .s3 .preview-head-right {
+      font-weight: 500;
+    }
+    .s3 .habit-title {
+      font-weight: 500;
+    }
+    .s3 .badge {
+      font-size: 12px;
+      font-weight: 400;
+      letter-spacing: 0em;
+      text-transform: none;
+    }
+    .s3 .title {
+      font-weight: 500;
+      -webkit-text-stroke: 0px transparent;
+      letter-spacing: -0.015em;
+    }
+    .s3 .subtitle {
+      font-weight: 500;
+    }
+    .s3 .desc {
+      font-weight: 400;
+    }
+    .s3 .cta {
+      font-weight: 500;
+      letter-spacing: 0em;
+    }
+
+    /* ================= STEP 4: DETAILS ================= */
+    .s4 .preview-card { border-radius: 16px; }
+    .s4 .habit-row { border-radius: 12px; }
+    .s4 .streak-pill { border-radius: 6px; }
+    .s4 .badge { border-radius: 6px; }
+    .s4 .cta { border-radius: 12px; }
+  </style>
+</head>
+<body>
+  <div class="page">
+    <div class="ambient-glow"></div>
+
+    <div class="shell">
+      <div class="header" data-gap="main">
+        <div class="bars">
+          <div class="bar active"></div>
+          <div class="bar"></div>
+          <div class="bar"></div>
+          <div class="bar"></div>
+          <div class="bar"></div>
+        </div>
+        <div class="skip">Skip</div>
+      </div>
+
+      <div class="preview-card" data-gap="main" data-radius>
+        <div class="preview-head">
+          <span class="preview-head-left">
+            <span class="swap" data-at="3"><span class="from">Today's Focus</span><span class="to">Today's focus</span></span>
+          </span>
+          <span class="preview-head-right">
+            <span class="swap" data-at="3"><span class="from">100% Score</span><span class="to">100% score</span></span>
+          </span>
+        </div>
+
+        <div class="habit-row" data-radius>
+          <div class="habit-left">
+            <div class="check-circle">
+              <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.5" stroke-linecap="round" stroke-linejoin="round"><path d="M20 6 9 17l-5-5"/></svg>
+            </div>
+            <div>
+              <div class="habit-title">Daily Prayers</div>
+              <div class="habit-sub">5 of 5 completed</div>
+            </div>
+          </div>
+          <div class="streak-pill" data-slop="Emoji pill">
+            <span class="icon-box">
+              <span class="emoji-icon">🔥</span>
+              <span class="lucide-icon">
+                <svg width="13" height="13" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round"><path d="M8.5 14.5A2.5 2.5 0 0 0 11 12c0-1.38-.5-2-1-3-1.072-2.143-.224-4.054 2-6 .5 2.5 2 4.9 4 6.5 2 1.6 3 3.5 3 5.5a7 7 0 1 1-14 0c0-1.153.433-2.294 1-3a2.5 2.5 0 0 0 2.5 2.5z"/></svg>
+              </span>
+            </span>
+            <span class="swap" data-at="3"><span class="from">14 Days</span><span class="to">14 days</span></span>
+          </div>
+        </div>
+
+        <div class="habit-row">
+          <div class="habit-left">
+            <div class="check-circle">
+              <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.5" stroke-linecap="round" stroke-linejoin="round"><path d="M20 6 9 17l-5-5"/></svg>
+            </div>
+            <div>
+              <div class="habit-title">Study &amp; Deep Work</div>
+              <div class="habit-sub">2 hours logged</div>
+            </div>
+          </div>
+          <div class="streak-pill">
+            <span class="icon-box">
+              <span class="emoji-icon">🔥</span>
+              <span class="lucide-icon">
+                <svg width="13" height="13" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round"><path d="M8.5 14.5A2.5 2.5 0 0 0 11 12c0-1.38-.5-2-1-3-1.072-2.143-.224-4.054 2-6 .5 2.5 2 4.9 4 6.5 2 1.6 3 3.5 3 5.5a7 7 0 1 1-14 0c0-1.153.433-2.294 1-3a2.5 2.5 0 0 0 2.5 2.5z"/></svg>
+              </span>
+            </span>
+            <span class="swap" data-at="3"><span class="from">9 Days</span><span class="to">9 days</span></span>
+          </div>
+        </div>
+      </div>
+
+      <div class="badge" data-gap="main" data-slop="Sparkle badge">
+        <span class="badge-sparkle" data-out="2">
+          <svg width="11" height="11" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.75" stroke-linecap="round" stroke-linejoin="round"><path d="M9.937 15.5A2 2 0 0 0 8.5 14.063l-6.135-1.582a.5.5 0 0 1 0-.962L8.5 9.936A2 2 0 0 0 9.937 8.5l1.582-6.135a.5.5 0 0 1 .963 0L14.063 8.5A2 2 0 0 0 15.5 9.937l6.135 1.581a.5.5 0 0 1 0 .964L15.5 14.063a2 2 0 0 0-1.437 1.437l-1.582 6.135a.5.5 0 0 1-.963 0z"/></svg>
+        </span>
+        <span class="swap" data-at="3"><span class="from">HABIT TRACKING</span><span class="to">Habit tracking</span></span>
+      </div>
+
+      <h1 class="title" data-gap="main" data-slop="Text stroke">Build Atomic Habits That Last</h1>
+
+      <p class="subtitle">Daily Routines, Multi-Step Checklists &amp; Precision Scores</p>
+
+      <p class="desc" data-gap="main">
+        <span class="swap" data-at="3">
+          <span class="from">Celebrate consistency with automatic streak tracking in a distraction-free, Apple-grade dark dashboard.</span>
+          <span class="to">Track single daily goals or multi-step routines like lectures and prayers in a focused dark dashboard.</span>
+        </span>
+      </p>
+
+      <div class="cta" data-gap="main" data-radius data-slop="Button glow">
+        <span>Next</span>
+        <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round"><path d="M5 12h14"/><path d="m12 5 7 7-7 7"/></svg>
+      </div>
+    </div>
+  </div>
+</body>
+</html>

@@ -44,6 +44,8 @@ const PostGoogleOnboarding = dynamic(() => import('../components/PostGoogleOnboa
 const AnalyticsModal = dynamic(() => import('../components/AnalyticsModal'), { ssr: false });
 const PlanBokraModal = dynamic(() => import('../components/PlanBokraModal'), { ssr: false });
 const BirthdayCelebrationModal = dynamic(() => import('../components/BirthdayCelebrationModal'), { ssr: false });
+const BirthdayCapsuleModal = dynamic(() => import('../components/BirthdayCapsuleModal'), { ssr: false });
+import { computeNextBirthdayInfo } from '../components/BirthdayCapsuleModal';
 const SettingsModal = dynamic(() => import('../components/SettingsModal'), { ssr: false });
 import { NotificationGateModal, PreLoginWelcomeTourModal, PostLoginQuickTourModal } from '../components/OnboardingFlowModals';
 import DominoesEasterEggModal from '../components/DominoesEasterEggModal';
@@ -2102,6 +2104,13 @@ function AppContent({ isPreview = false }) {
             return prevMission;
           });
         }
+        // Hydrate sealed Birthday Time Capsule if present
+        if (p.birthdayCapsule && typeof p.birthdayCapsule === 'object' && p.birthdayCapsule.promise) {
+          setBirthdayCapsule(p.birthdayCapsule);
+          if (typeof window !== 'undefined') {
+            try { localStorage.setItem('bokra_birthday_capsule_v1', JSON.stringify(p.birthdayCapsule)); } catch (_) {}
+          }
+        }
         // Check if today is the user's birthday (MM-DD)
         if (typeof p.birthday === 'string' && /^\d{4}-\d{2}-\d{2}$/.test(p.birthday)) {
           setUserBirthday(p.birthday);
@@ -2217,9 +2226,22 @@ function AppContent({ isPreview = false }) {
   const [isAnalyticsModalOpen, setIsAnalyticsModalOpen] = useState(false);
   const [isPlanBokraOpen, setIsPlanBokraOpen] = useState(false);
   const [isEveningWrapWindow, setIsEveningWrapWindow] = useState(false);
-  const [userBirthday, setUserBirthday] = useState('');
+  const [userBirthday, setUserBirthday] = useState(() => {
+    if (isPreview) return '2004-11-08';
+    return '';
+  });
   const [isBirthdayToday, setIsBirthdayToday] = useState(false);
   const [isBirthdayModalOpen, setIsBirthdayModalOpen] = useState(false);
+  const [isBirthdayCapsuleOpen, setIsBirthdayCapsuleOpen] = useState(false);
+  const [birthdayCapsule, setBirthdayCapsule] = useState(() => {
+    if (typeof window !== 'undefined') {
+      try {
+        const saved = localStorage.getItem('bokra_birthday_capsule_v1');
+        if (saved) return JSON.parse(saved);
+      } catch (_) {}
+    }
+    return null;
+  });
   const preBirthdayThemeRef = useRef(null);
   const [dayPlans, setDayPlans] = useState(() => {
     if (typeof window !== 'undefined') {
@@ -3820,6 +3842,9 @@ function AppContent({ isPreview = false }) {
       case 'installGuide':
         setIsInstallGuideOpen(visible);
         break;
+      case 'birthdayCapsule':
+        setIsBirthdayCapsuleOpen(visible);
+        break;
       case 'admin':
         setIsAdminPanelOpen(visible);
         break;
@@ -3967,6 +3992,7 @@ function AppContent({ isPreview = false }) {
     setViewedFriendSchedule(null);
     setIsPrivacyModalOpen(false);
     setIsInstallGuideOpen(false);
+    setIsBirthdayCapsuleOpen(false);
     setIsAdminPanelOpen(false);
     setIsSpotifyInviteModalOpen(false);
     setIsBoardingPassOpen(false);
@@ -10776,12 +10802,35 @@ function AppContent({ isPreview = false }) {
               onClose={() => setIsBirthdayModalOpen(false)}
               userName={user?.fullName || user?.firstName || (isPreview ? 'Omar' : 'Explorer')}
               birthday={userBirthday}
+              sealedCapsule={birthdayCapsule}
               alreadyClaimed={finishedTickets.some((t) => t.id === `BDAY-${new Date().getFullYear()}`)}
               isWearingGold={String(themeColor || '').toLowerCase() === '#e5c890'}
               stats={{ habitsCount: habits.length, ticketsCount: finishedTickets.length }}
-              onClaimPass={(ticket) => {
+              onClaimPass={(ticket, intentionNote) => {
                 handleSaveFinishedTicket(ticket);
                 markLocalMutation();
+                if (intentionNote && userBirthday) {
+                  const nextInfo = computeNextBirthdayInfo(userBirthday);
+                  const nextYearTarget = nextInfo
+                    ? `${new Date().getFullYear() + 1}-${userBirthday.slice(5)}`
+                    : '';
+                  const nextCap = {
+                    promise: intentionNote,
+                    writtenAt: Date.now(),
+                    targetDate: nextYearTarget,
+                    targetChapter: nextInfo?.nextAge ? nextInfo.nextAge + 1 : null,
+                  };
+                  setBirthdayCapsule(nextCap);
+                  if (typeof window !== 'undefined') {
+                    try { localStorage.setItem('bokra_birthday_capsule_v1', JSON.stringify(nextCap)); } catch (_) {}
+                  }
+                  if (!isPreview) {
+                    apiFetch('/api/user/privacy', {
+                      method: 'POST',
+                      body: JSON.stringify({ birthdayCapsule: nextCap }),
+                    }).catch(() => {});
+                  }
+                }
               }}
               onToggleBirthdayGold={(enable) => {
                 if (enable) {
@@ -10796,6 +10845,23 @@ function AppContent({ isPreview = false }) {
                   if (typeof window !== 'undefined') localStorage.setItem('daybase_themeColor', restore);
                 }
                 markLocalMutation();
+              }}
+            />,
+            document.body
+          )}
+
+          {isBirthdayCapsuleOpen && typeof document !== 'undefined' && createPortal(
+            <BirthdayCapsuleModal
+              isOpen={isBirthdayCapsuleOpen}
+              onClose={() => popNav()}
+              birthday={userBirthday}
+              capsule={birthdayCapsule}
+              isPreview={isPreview}
+              onSaveCapsule={(nextCap) => setBirthdayCapsule(nextCap)}
+              onOpenProfile={() => pushNav('profile')}
+              onOpenBirthdayCelebration={() => {
+                popNav();
+                setIsBirthdayModalOpen(true);
               }}
             />,
             document.body
@@ -12047,6 +12113,8 @@ function AppContent({ isPreview = false }) {
                     hasSpotifyAccess={hasSpotifyAccess}
                     isSpotifyConnected={isSpotifyConnected}
                     appVersion={APP_CLIENT_VERSION}
+                    birthdayCapsule={birthdayCapsule}
+                    birthdayDaysLeft={computeNextBirthdayInfo(userBirthday)?.daysLeft ?? null}
                     appLinkCopied={appLinkCopied}
                     isClearingCache={isClearingCache}
                     cacheClearedSuccess={cacheClearedSuccess}
@@ -12084,6 +12152,12 @@ function AppContent({ isPreview = false }) {
                   currentMission={mission}
                   onSelectAvatar={handleSelectAvatar}
                   onCompleted={(savedProfile) => {
+                    if (savedProfile?.birthday && /^\d{4}-\d{2}-\d{2}$/.test(savedProfile.birthday)) {
+                      setUserBirthday(savedProfile.birthday);
+                      const nowDate = new Date();
+                      const todayMMDD = `${String(nowDate.getMonth() + 1).padStart(2, '0')}-${String(nowDate.getDate()).padStart(2, '0')}`;
+                      setIsBirthdayToday(savedProfile.birthday.slice(5) === todayMMDD);
+                    }
                     if (savedProfile?.profileGoal && typeof savedProfile.profileGoal === 'string') {
                       const nextGoal = savedProfile.profileGoal.trim();
                       if (nextGoal) {

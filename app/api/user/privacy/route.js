@@ -77,6 +77,25 @@ export async function POST(req) {
       if (typeof rawIncoming.onboardingTourCompleted === 'boolean') {
         sanitizedIncoming.onboardingTourCompleted = rawIncoming.onboardingTourCompleted
       }
+      if (rawIncoming.birthdayCapsule === null) {
+        sanitizedIncoming.birthdayCapsule = null
+      } else if (rawIncoming.birthdayCapsule && typeof rawIncoming.birthdayCapsule === 'object') {
+        const cap = rawIncoming.birthdayCapsule
+        const promise = typeof cap.promise === 'string' ? cap.promise.trim().slice(0, 280) : ''
+        const targetDate = typeof cap.targetDate === 'string' && /^\d{4}-\d{2}-\d{2}$/.test(cap.targetDate)
+          ? cap.targetDate
+          : ''
+        const writtenAt = Number.isFinite(Number(cap.writtenAt)) ? Number(cap.writtenAt) : Date.now()
+        const targetChapter = Number.isFinite(Number(cap.targetChapter)) ? Number(cap.targetChapter) : null
+        if (promise) {
+          sanitizedIncoming.birthdayCapsule = {
+            promise,
+            targetDate,
+            writtenAt,
+            targetChapter,
+          }
+        }
+      }
     }
 
     const existing = await prisma.user.findUnique({
@@ -87,6 +106,14 @@ export async function POST(req) {
     const current = (existing?.privacySettings && typeof existing.privacySettings === 'object')
       ? existing.privacySettings
       : {}
+
+    // Enforce strict time-lock on sealed birthdayCapsule: cannot overwrite before targetDate arrives
+    if ('birthdayCapsule' in sanitizedIncoming && current.birthdayCapsule?.promise && current.birthdayCapsule?.targetDate) {
+      const todayIso = new Date().toISOString().slice(0, 10)
+      if (current.birthdayCapsule.targetDate > todayIso) {
+        delete sanitizedIncoming.birthdayCapsule
+      }
+    }
 
     const updated = {
       ...current,

@@ -5,6 +5,7 @@ import { motion, AnimatePresence } from 'framer-motion';
 import {
   BarChart2,
   BookOpen,
+  Cake,
   CalendarCheck2,
   Check,
   ChevronDown,
@@ -14,6 +15,7 @@ import {
   FileText,
   Info,
   Loader2,
+  Lock,
   LogOut,
   Mail,
   Palette,
@@ -187,6 +189,8 @@ const SettingsModal = React.memo(function SettingsModal({
   hasSpotifyAccess,
   isSpotifyConnected,
   appVersion,
+  birthdayCapsule,
+  birthdayDaysLeft,
   appLinkCopied,
   isClearingCache,
   cacheClearedSuccess,
@@ -437,8 +441,8 @@ const SettingsModal = React.memo(function SettingsModal({
             <CollapsibleCategory
               icon={BarChart2}
               title={tEn('settingsActivity')}
-              subtitle="Analytics, Close today, friends, privacy & shields"
-              count={5}
+              subtitle="Analytics, Close today, birthday promise & privacy"
+              count={6}
               isOpen={openCategory === 'activity'}
               onToggle={() => toggleCategory('activity')}
             >
@@ -454,6 +458,29 @@ const SettingsModal = React.memo(function SettingsModal({
                   title="Close today"
                   subtitle="Review day, carry tasks and plan bokra"
                   onClick={() => onPushNav('planBokra')}
+                />
+                <MonochromeRow
+                  icon={Cake}
+                  title="Birthday promise"
+                  subtitle={
+                    birthdayCapsule?.promise
+                      ? birthdayDaysLeft === 0
+                        ? 'Unlocks today · open Birthday Pass'
+                        : typeof birthdayDaysLeft === 'number'
+                        ? `Locked · opens in ${birthdayDaysLeft}d`
+                        : 'Locked until your next birthday'
+                      : 'Write a time-locked promise for next year'
+                  }
+                  disabled={Boolean(birthdayCapsule?.promise && birthdayDaysLeft !== 0)}
+                  trailing={
+                    birthdayCapsule?.promise && birthdayDaysLeft !== 0 ? (
+                      <Lock size={14} strokeWidth={1.7} className="text-white/35" />
+                    ) : undefined
+                  }
+                  onClick={() => {
+                    if (birthdayCapsule?.promise && birthdayDaysLeft !== 0) return;
+                    onPushNav('birthdayCapsule');
+                  }}
                 />
                 <MonochromeRow
                   icon={Users}

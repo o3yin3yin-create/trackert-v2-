@@ -8,7 +8,7 @@ import {
   useSpring,
   useTransform,
 } from 'framer-motion';
-import { Cake, Check, Plane, RotateCw, Sparkles, X } from 'lucide-react';
+import { Cake, Check, LockOpen, Plane, RotateCw, Sparkles, X } from 'lucide-react';
 
 const EASE = [0.22, 1, 0.36, 1];
 const BIRTHDAY_GOLD = '#E5C890';
@@ -28,6 +28,7 @@ export default function BirthdayCelebrationModal({
   onClose,
   userName = 'Explorer',
   birthday = '', // YYYY-MM-DD
+  sealedCapsule = null,
   alreadyClaimed = false,
   isWearingGold = false,
   stats = { habitsCount: 0, ticketsCount: 0 },
@@ -213,6 +214,30 @@ export default function BirthdayCelebrationModal({
                 <X size={15} />
               </button>
             </div>
+
+            {/* Unsealed Promise from Past Self (if user sealed a Birthday Time Capsule earlier!) */}
+            {sealedCapsule?.promise && (
+              <div className="p-4 rounded-2xl bg-black/80 border border-[#E5C890]/30 flex flex-col gap-1.5">
+                <div className="flex items-center justify-between text-[10px] font-mono text-[#E5C890]">
+                  <span className="inline-flex items-center gap-1.5">
+                    <LockOpen size={11} />
+                    <span>UNSEALED PROMISE FROM YOUR PAST SELF</span>
+                  </span>
+                  {sealedCapsule.writtenAt && (
+                    <span className="text-white/40">
+                      {new Date(sealedCapsule.writtenAt).toLocaleDateString('en-US', {
+                        month: 'short',
+                        day: 'numeric',
+                        year: 'numeric',
+                      })}
+                    </span>
+                  )}
+                </div>
+                <p className="text-xs sm:text-sm text-white/90 leading-relaxed">
+                  &ldquo;{sealedCapsule.promise}&rdquo;
+                </p>
+              </div>
+            )}
 
             {/* =============================================================== */}
             {/* TRUE 3D METALLIC FOIL FLIP BOARDING PASS                        */}

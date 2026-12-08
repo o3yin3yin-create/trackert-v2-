@@ -1,0 +1,631 @@
+<!doctype html>
+<html lang="en" class="dark">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=1440, initial-scale=1">
+  <meta name="unslop-steps" content="Spacing, Color and icons, Type and copy, Details">
+  <meta name="unslop-frame" content="240 20 960">
+  <title>bokra — Home Screen Unslop Story</title>
+  <link rel="preconnect" href="https://fonts.googleapis.com">
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+  <link href="https://fonts.googleapis.com/css2?family=JetBrains+Mono:wght@400;500;700&family=Space+Grotesk:wght@400;500;600;700&display=swap" rel="stylesheet">
+  <style>
+    * { box-sizing: border-box; margin: 0; padding: 0; }
+    html, body {
+      width: 1440px;
+      min-height: 900px;
+      background: #0b0b0c;
+      color: #ededed;
+      font-family: 'Space Grotesk', -apple-system, BlinkMacSystemFont, sans-serif;
+      -webkit-font-smoothing: antialiased;
+    }
+
+    .page {
+      position: relative;
+      width: 1440px;
+      height: 900px;
+      display: flex;
+      align-items: center;
+      justify-content: center;
+      overflow: hidden;
+    }
+
+    /* Ambient glow (removed in step 2) */
+    .ambient-glow {
+      position: absolute;
+      top: 140px;
+      left: 50%;
+      transform: translateX(-50%);
+      width: 680px;
+      height: 420px;
+      background: radial-gradient(circle, rgba(255, 255, 255, 0.08) 0%, rgba(255, 255, 255, 0) 70%);
+      filter: blur(80px);
+      pointer-events: none;
+      opacity: 1;
+    }
+
+    /* Main dashboard frame centered inside 240 20 960 */
+    .dashboard {
+      position: relative;
+      z-index: 2;
+      width: 880px;
+      height: 760px;
+      padding: 36px 28px 28px;
+      display: flex;
+      flex-direction: column;
+      justify-content: space-between;
+    }
+
+    /* Header */
+    .top-header {
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      margin-bottom: 26px;
+    }
+    .date-title {
+      display: flex;
+      align-items: baseline;
+      gap: 10px;
+    }
+    .day-name {
+      font-size: 32px;
+      font-weight: 700;
+      -webkit-text-stroke: 0.4px currentColor;
+      letter-spacing: -0.025em;
+      color: #ffffff;
+    }
+    .day-num {
+      font-size: 20px;
+      font-weight: 500;
+      color: rgba(255, 255, 255, 0.45);
+      font-variant-numeric: tabular-nums;
+    }
+    .header-actions {
+      display: flex;
+      align-items: center;
+      gap: 10px;
+    }
+    .circle-btn {
+      width: 38px;
+      height: 38px;
+      border-radius: 19px;
+      background: rgba(255, 255, 255, 0.06);
+      border: 1px solid rgba(255, 255, 255, 0.14);
+      display: flex;
+      align-items: center;
+      justify-content: center;
+      color: rgba(255, 255, 255, 0.72);
+      box-shadow: 0 8px 20px rgba(0, 0, 0, 0.5);
+    }
+
+    /* Two-column grid */
+    .main-grid {
+      display: grid;
+      grid-template-columns: 1fr 1fr;
+      gap: 28px;
+      flex: 1;
+      align-items: start;
+    }
+
+    .left-col, .right-col {
+      display: flex;
+      flex-direction: column;
+      gap: 18px;
+    }
+
+    /* Mission Card (inverted surface) */
+    .mission-card {
+      padding: 22px;
+      border-radius: 26px;
+      background: #ffffff;
+      color: #000000;
+      box-shadow: 0 0 36px rgba(255, 255, 255, 0.22), 0 20px 40px rgba(0, 0, 0, 0.6);
+      display: flex;
+      flex-direction: column;
+      gap: 18px;
+    }
+    .mission-top {
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+    }
+    .mission-label {
+      display: flex;
+      align-items: center;
+      gap: 8px;
+      font-size: 12px;
+      font-weight: 700;
+      text-transform: uppercase;
+      letter-spacing: 0.08em;
+    }
+    .mission-score-label {
+      font-family: 'JetBrains Mono', monospace;
+      font-size: 11px;
+      font-weight: 600;
+      text-transform: uppercase;
+      letter-spacing: 0.06em;
+      color: rgba(0, 0, 0, 0.55);
+    }
+    .mission-progress-row {
+      display: flex;
+      align-items: center;
+      gap: 14px;
+    }
+    .mission-bar-track {
+      flex: 1;
+      height: 5px;
+      border-radius: 99px;
+      background: rgba(0, 0, 0, 0.12);
+      overflow: hidden;
+    }
+    .mission-bar-fill {
+      width: 40%;
+      height: 100%;
+      border-radius: 99px;
+      background: #141415;
+    }
+    .mission-pct {
+      font-family: 'JetBrains Mono', monospace;
+      font-size: 16px;
+      font-weight: 700;
+      font-variant-numeric: tabular-nums;
+    }
+
+    /* Habits list */
+    .habits-stack {
+      display: flex;
+      flex-direction: column;
+      gap: 14px;
+    }
+    .habit-card {
+      padding: 15px 18px;
+      border-radius: 24px;
+      background: rgba(255, 255, 255, 0.05);
+      border: 1px solid rgba(255, 255, 255, 0.14);
+      box-shadow: 0 12px 28px rgba(0, 0, 0, 0.45);
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+    }
+    .habit-name {
+      font-size: 14px;
+      font-weight: 600;
+      color: #ffffff;
+    }
+    .habit-check {
+      width: 22px;
+      height: 22px;
+      border-radius: 11px;
+      border: 1.5px solid rgba(255, 255, 255, 0.25);
+    }
+    .habit-dots {
+      display: flex;
+      align-items: center;
+      gap: 10px;
+    }
+    .dots-row {
+      display: flex;
+      align-items: center;
+      gap: 5px;
+    }
+    .dot {
+      width: 6px;
+      height: 6px;
+      border-radius: 3px;
+      background: rgba(255, 255, 255, 0.18);
+    }
+    .dot.filled {
+      background: #ededed;
+    }
+    .habit-count {
+      font-family: 'JetBrains Mono', monospace;
+      font-size: 12px;
+      font-weight: 600;
+      color: rgba(255, 255, 255, 0.65);
+      font-variant-numeric: tabular-nums;
+    }
+
+    /* Presets bar */
+    .presets-bar {
+      padding: 14px 18px;
+      border-radius: 24px;
+      border: 1px dashed rgba(255, 255, 255, 0.18);
+      background: rgba(255, 255, 255, 0.03);
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+    }
+    .presets-text {
+      font-size: 12px;
+      color: rgba(255, 255, 255, 0.48);
+    }
+    .presets-btn {
+      display: inline-flex;
+      align-items: center;
+      gap: 6px;
+      padding: 7px 13px;
+      border-radius: 14px;
+      background: rgba(255, 255, 255, 0.1);
+      border: 1px solid rgba(255, 255, 255, 0.16);
+      color: #ffffff;
+      font-size: 12px;
+      font-weight: 600;
+    }
+    .sparkle-icon {
+      display: inline-flex;
+      color: #ffffff;
+    }
+
+    /* Today's Tasks Card */
+    .tasks-card {
+      padding: 22px;
+      border-radius: 28px;
+      background: rgba(24, 24, 28, 0.78);
+      border: 1px solid rgba(255, 255, 255, 0.14);
+      box-shadow: 0 24px 50px rgba(0, 0, 0, 0.7);
+      display: flex;
+      flex-direction: column;
+      gap: 18px;
+    }
+    .tasks-head {
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+    }
+    .tasks-title {
+      display: flex;
+      align-items: center;
+      gap: 8px;
+      font-size: 12px;
+      font-weight: 700;
+      text-transform: uppercase;
+      letter-spacing: 0.1em;
+      color: rgba(255, 255, 255, 0.75);
+    }
+    .tasks-badge {
+      padding: 4px 10px;
+      border-radius: 99px;
+      background: rgba(255, 255, 255, 0.08);
+      border: 1px solid rgba(255, 255, 255, 0.12);
+      font-family: 'JetBrains Mono', monospace;
+      font-size: 11px;
+      font-weight: 600;
+      color: rgba(255, 255, 255, 0.7);
+      font-variant-numeric: tabular-nums;
+    }
+    .tasks-empty {
+      height: 92px;
+      border-radius: 20px;
+      border: 1px dashed rgba(255, 255, 255, 0.14);
+      display: flex;
+      align-items: center;
+      justify-content: center;
+      font-size: 11px;
+      font-weight: 600;
+      text-transform: uppercase;
+      letter-spacing: 0.1em;
+      color: rgba(255, 255, 255, 0.35);
+    }
+    .tasks-input-row {
+      display: flex;
+      align-items: center;
+      gap: 10px;
+    }
+    .tasks-list-btn {
+      width: 40px;
+      height: 40px;
+      border-radius: 16px;
+      background: rgba(255, 255, 255, 0.06);
+      border: 1px solid rgba(255, 255, 255, 0.14);
+      display: flex;
+      align-items: center;
+      justify-content: center;
+      color: rgba(255, 255, 255, 0.6);
+    }
+    .tasks-input {
+      flex: 1;
+      height: 40px;
+      padding: 0 14px;
+      border-radius: 16px;
+      background: rgba(255, 255, 255, 0.05);
+      border: 1px solid rgba(255, 255, 255, 0.14);
+      display: flex;
+      align-items: center;
+      font-size: 13px;
+      color: rgba(255, 255, 255, 0.38);
+    }
+    .tasks-add-btn {
+      width: 40px;
+      height: 40px;
+      border-radius: 16px;
+      background: #ffffff;
+      color: #000000;
+      box-shadow: 0 0 18px rgba(255, 255, 255, 0.28);
+      display: flex;
+      align-items: center;
+      justify-content: center;
+      font-size: 18px;
+      font-weight: 600;
+    }
+
+    /* Floating Bottom Dock */
+    .dock-wrap {
+      display: flex;
+      align-items: center;
+      justify-content: center;
+      position: relative;
+      margin-top: 24px;
+    }
+    .dock {
+      padding: 8px 12px;
+      border-radius: 99px;
+      background: rgba(24, 24, 28, 0.85);
+      border: 1px solid rgba(255, 255, 255, 0.14);
+      box-shadow: 0 20px 50px rgba(0, 0, 0, 0.85);
+      display: flex;
+      align-items: center;
+      gap: 10px;
+    }
+    .dock-item {
+      width: 36px;
+      height: 36px;
+      border-radius: 18px;
+      display: flex;
+      align-items: center;
+      justify-content: center;
+      color: rgba(255, 255, 255, 0.48);
+    }
+    .dock-item.active {
+      color: #ffffff;
+    }
+    .dock-edit {
+      position: absolute;
+      right: 120px;
+      width: 44px;
+      height: 44px;
+      border-radius: 22px;
+      background: rgba(24, 24, 28, 0.85);
+      border: 1px solid rgba(255, 255, 255, 0.14);
+      box-shadow: 0 16px 36px rgba(0, 0, 0, 0.75);
+      display: flex;
+      align-items: center;
+      justify-content: center;
+      color: rgba(255, 255, 255, 0.72);
+    }
+
+    /* ================= STEP 1: SPACING ================= */
+    .s1 .top-header { margin-bottom: 24px; }
+    .s1 .main-grid { gap: 24px; }
+    .s1 .left-col, .s1 .right-col { gap: 16px; }
+    .s1 .mission-card { padding: 20px; gap: 16px; }
+    .s1 .habits-stack { gap: 12px; }
+    .s1 .habit-card { padding: 14px 16px; }
+    .s1 .presets-bar { padding: 12px 16px; }
+    .s1 .tasks-card { padding: 20px; gap: 16px; }
+    .s1 .tasks-input-row { gap: 8px; }
+    .s1 .dock-wrap { margin-top: 24px; }
+
+    /* ================= STEP 2: COLOR AND ICONS ================= */
+    .s2 .ambient-glow { opacity: 0; }
+    .s2 .circle-btn {
+      background: #141415;
+      border-color: rgba(255, 255, 255, 0.08);
+      box-shadow: 0 0 0 rgba(0, 0, 0, 0);
+    }
+    .s2 .mission-card {
+      background: #ededed;
+      color: #141415;
+      box-shadow: 0 0 0 rgba(0, 0, 0, 0);
+    }
+    .s2 .habit-card {
+      background: #141415;
+      border-color: rgba(255, 255, 255, 0.08);
+      box-shadow: 0 0 0 rgba(0, 0, 0, 0);
+    }
+    .s2 .presets-bar {
+      background: #141415;
+      border-color: rgba(255, 255, 255, 0.08);
+    }
+    .s2 .presets-btn {
+      background: #19191b;
+      border-color: rgba(255, 255, 255, 0.08);
+    }
+    .s2 .tasks-card {
+      background: #141415;
+      border-color: rgba(255, 255, 255, 0.08);
+      box-shadow: 0 0 0 rgba(0, 0, 0, 0);
+    }
+    .s2 .tasks-badge {
+      background: #19191b;
+      border-color: rgba(255, 255, 255, 0.08);
+    }
+    .s2 .tasks-empty {
+      border-color: rgba(255, 255, 255, 0.08);
+    }
+    .s2 .tasks-list-btn, .s2 .tasks-input {
+      background: #19191b;
+      border-color: rgba(255, 255, 255, 0.08);
+    }
+    .s2 .tasks-add-btn {
+      background: #ededed;
+      color: #141415;
+      box-shadow: 0 0 0 rgba(0, 0, 0, 0);
+    }
+    .s2 .dock, .s2 .dock-edit {
+      background: #141415;
+      border-color: rgba(255, 255, 255, 0.08);
+      box-shadow: 0 0 0 rgba(0, 0, 0, 0);
+    }
+
+    /* ================= STEP 3: TYPE AND COPY ================= */
+    .s3 .day-name {
+      font-weight: 500;
+      -webkit-text-stroke: 0px transparent;
+      letter-spacing: -0.02em;
+      color: #ededed;
+    }
+    .s3 .mission-label {
+      font-weight: 500;
+      text-transform: none;
+      letter-spacing: 0em;
+      font-size: 13px;
+    }
+    .s3 .mission-score-label {
+      font-weight: 400;
+      text-transform: none;
+      letter-spacing: 0em;
+      font-size: 12px;
+    }
+    .s3 .mission-pct { font-weight: 500; }
+    .s3 .habit-name { font-weight: 500; color: #ededed; }
+    .s3 .habit-count { font-weight: 500; }
+    .s3 .presets-btn { font-weight: 500; }
+    .s3 .tasks-title {
+      font-weight: 500;
+      text-transform: none;
+      letter-spacing: 0em;
+      font-size: 13px;
+      color: #ededed;
+    }
+    .s3 .tasks-badge { font-weight: 500; }
+    .s3 .tasks-empty {
+      font-weight: 400;
+      text-transform: none;
+      letter-spacing: 0em;
+      font-size: 12px;
+    }
+
+    /* ================= STEP 4: DETAILS ================= */
+    .s4 .mission-card { border-radius: 16px; }
+    .s4 .habit-card { border-radius: 14px; }
+    .s4 .presets-bar { border-radius: 16px; }
+    .s4 .presets-btn { border-radius: 8px; }
+    .s4 .tasks-card { border-radius: 16px; }
+    .s4 .tasks-badge { border-radius: 6px; }
+    .s4 .tasks-empty { border-radius: 12px; }
+    .s4 .tasks-list-btn, .s4 .tasks-input, .s4 .tasks-add-btn { border-radius: 12px; }
+  </style>
+</head>
+<body>
+  <div class="page">
+    <div class="ambient-glow"></div>
+
+    <div class="dashboard">
+      <div class="top-header">
+        <div class="date-title" data-slop="Text stroke">
+          <span class="day-name">Sunday</span>
+          <span class="day-num">15</span>
+        </div>
+        <div class="header-actions">
+          <div class="circle-btn">
+            <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round"><path d="M3 14h3a2 2 0 0 1 2 2v3a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2v-7a9 9 0 0 1 18 0v7a2 2 0 0 1-2 2h-1a2 2 0 0 1-2-2v-3a2 2 0 0 1 2-2h3"/></svg>
+          </div>
+          <div class="circle-btn">
+            <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round"><path d="M19 21v-2a4 4 0 0 0-4-4H9a4 4 0 0 0-4 4v2"/><circle cx="12" cy="7" r="4"/></svg>
+          </div>
+        </div>
+      </div>
+
+      <div class="main-grid">
+        <div class="left-col">
+          <div class="mission-card" data-gap="main" data-radius data-slop="Card glow">
+            <div class="mission-top">
+              <div class="mission-label">
+                <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.75" stroke-linecap="round" stroke-linejoin="round"><circle cx="12" cy="12" r="10"/><circle cx="12" cy="12" r="6"/><circle cx="12" cy="12" r="2"/></svg>
+                <span class="swap" data-at="3"><span class="from">MY MISSION</span><span class="to">Set Mission</span></span>
+              </div>
+              <div class="mission-score-label">
+                <span class="swap" data-at="3"><span class="from">SCORE (TODAY)</span><span class="to">Score (Today)</span></span>
+              </div>
+            </div>
+            <div class="mission-progress-row">
+              <div class="mission-bar-track"><div class="mission-bar-fill"></div></div>
+              <div class="mission-pct">40%</div>
+            </div>
+          </div>
+
+          <div class="habits-stack">
+            <div class="habit-card" data-gap="main">
+              <span class="habit-name">Workout</span>
+              <div class="habit-check"></div>
+            </div>
+
+            <div class="habit-card" data-gap="main">
+              <span class="habit-name">Prayers</span>
+              <div class="habit-dots">
+                <div class="dots-row">
+                  <span class="dot filled"></span>
+                  <span class="dot filled"></span>
+                  <span class="dot"></span>
+                  <span class="dot"></span>
+                  <span class="dot"></span>
+                </div>
+                <span class="habit-count">2/5</span>
+              </div>
+            </div>
+          </div>
+
+          <div class="presets-bar" data-gap="main" data-slop="Sparkle button">
+            <span class="presets-text">Ready-made routines</span>
+            <span class="presets-btn" data-radius>
+              <span class="sparkle-icon" data-out="2">
+                <svg width="12" height="12" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.75" stroke-linecap="round" stroke-linejoin="round"><path d="M9.937 15.5A2 2 0 0 0 8.5 14.063l-6.135-1.582a.5.5 0 0 1 0-.962L8.5 9.936A2 2 0 0 0 9.937 8.5l1.582-6.135a.5.5 0 0 1 .963 0L14.063 8.5A2 2 0 0 0 15.5 9.937l6.135 1.581a.5.5 0 0 1 0 .964L15.5 14.063a2 2 0 0 0-1.437 1.437l-1.582 6.135a.5.5 0 0 1-.963 0z"/></svg>
+              </span>
+              <span>Ready Presets</span>
+            </span>
+          </div>
+        </div>
+
+        <div class="right-col">
+          <div class="tasks-card" data-radius data-slop="Shadow &amp; caps">
+            <div class="tasks-head">
+              <div class="tasks-title">
+                <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round"><path d="M3 17l2 2 4-4"/><path d="M3 7l2 2 4-4"/><path d="M13 6h8"/><path d="M13 12h8"/><path d="M13 18h8"/></svg>
+                <span class="swap" data-at="3"><span class="from">TODAY'S TASKS</span><span class="to">Today's Tasks</span></span>
+              </div>
+              <div class="tasks-badge">0/0</div>
+            </div>
+
+            <div class="tasks-empty">
+              <span class="swap" data-at="3"><span class="from">NO TASKS FOR TODAY</span><span class="to">No tasks for today</span></span>
+            </div>
+
+            <div class="tasks-input-row">
+              <div class="tasks-list-btn">
+                <svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round"><path d="M3 17l2 2 4-4"/><path d="M3 7l2 2 4-4"/><path d="M13 6h8"/><path d="M13 12h8"/><path d="M13 18h8"/></svg>
+              </div>
+              <div class="tasks-input">Add a new task...</div>
+              <div class="tasks-add-btn" data-radius data-slop="Button glow">+</div>
+            </div>
+          </div>
+        </div>
+      </div>
+
+      <div class="dock-wrap">
+        <div class="dock">
+          <div class="dock-item active">
+            <svg width="17" height="17" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round"><path d="M15 21v-8a1 1 0 0 0-1-1h-4a1 1 0 0 0-1 1v8"/><path d="M3 10a2 2 0 0 1 .709-1.528l7-5.999a2 2 0 0 1 2.582 0l7 5.999A2 2 0 0 1 21 10v9a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2z"/></svg>
+          </div>
+          <div class="dock-item">
+            <svg width="17" height="17" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round"><path d="M3 17l2 2 4-4"/><path d="M3 7l2 2 4-4"/><path d="M13 6h8"/><path d="M13 12h8"/><path d="M13 18h8"/></svg>
+          </div>
+          <div class="dock-item">
+            <svg width="17" height="17" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round"><path d="M16 21v-2a4 4 0 0 0-4-4H6a4 4 0 0 0-4 4v2"/><circle cx="9" cy="7" r="4"/><path d="M22 21v-2a4 4 0 0 0-3-3.87"/><path d="M16 3.13a4 4 0 0 1 0 7.75"/></svg>
+          </div>
+          <div class="dock-item">
+            <svg width="17" height="17" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round"><circle cx="12" cy="12" r="3"/><path d="M3 7V5a2 2 0 0 1 2-2h2"/><path d="M17 3h2a2 2 0 0 1 2 2v2"/><path d="M21 17v2a2 2 0 0 1-2 2h-2"/><path d="M7 21H5a2 2 0 0 1-2-2v-2"/></svg>
+          </div>
+          <div class="dock-item">
+            <svg width="17" height="17" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round"><path d="M12.22 2h-.44a2 2 0 0 0-2 2v.18a2 2 0 0 1-1 1.73l-.43.25a2 2 0 0 1-2 0l-.15-.08a2 2 0 0 0-2.73.73l-.22.38a2 2 0 0 0 .73 2.73l.15.1a2 2 0 0 1 1 1.72v.51a2 2 0 0 1-1 1.74l-.15.09a2 2 0 0 0-.73 2.73l.22.38a2 2 0 0 0 2.73.73l.15-.08a2 2 0 0 1 2 0l.43.25a2 2 0 0 1 1 1.73V20a2 2 0 0 0 2 2h.44a2 2 0 0 0 2-2v-.18a2 2 0 0 1 1-1.73l.43-.25a2 2 0 0 1 2 0l.15.08a2 2 0 0 0 2.73-.73l.22-.39a2 2 0 0 0-.73-2.73l-.15-.08a2 2 0 0 1-1-1.74v-.5a2 2 0 0 1 1-1.74l.15-.09a2 2 0 0 0 .73-2.73l-.22-.38a2 2 0 0 0-2.73-.73l-.15.08a2 2 0 0 1-2 0l-.43-.25a2 2 0 0 1-1-1.73V4a2 2 0 0 0-2-2z"/><circle cx="12" cy="12" r="3"/></svg>
+          </div>
+        </div>
+
+        <div class="dock-edit">
+          <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round"><path d="M17 3a2.85 2.83 0 1 1 4 4L7.5 20.5 2 22l1.5-5.5Z"/></svg>
+        </div>
+      </div>
+    </div>
+  </div>
+</body>
+</html>

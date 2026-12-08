@@ -1,0 +1,654 @@
+<!doctype html>
+<html lang="en" class="dark">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=1440, initial-scale=1">
+  <meta name="unslop-steps" content="Spacing, Color and icons, Type and copy, Details">
+  <meta name="unslop-frame" content="260 20 920">
+  <title>bokra — Admin Mobile Unslop Story</title>
+  <link rel="preconnect" href="https://fonts.googleapis.com">
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+  <link href="https://fonts.googleapis.com/css2?family=JetBrains+Mono:wght@400;500;700&family=Space+Grotesk:wght@400;500;600;700&display=swap" rel="stylesheet">
+  <style>
+    * { box-sizing: border-box; margin: 0; padding: 0; }
+    html, body {
+      width: 1440px;
+      min-height: 900px;
+      background: #0b0b0c;
+      color: #ededed;
+      font-family: 'Space Grotesk', -apple-system, BlinkMacSystemFont, sans-serif;
+      -webkit-font-smoothing: antialiased;
+    }
+
+    .page {
+      position: relative;
+      width: 1440px;
+      height: 900px;
+      display: flex;
+      align-items: center;
+      justify-content: center;
+      overflow: hidden;
+    }
+
+    .ambient-glow {
+      position: absolute;
+      top: 120px;
+      left: 50%;
+      transform: translateX(-50%);
+      width: 480px;
+      height: 520px;
+      background: radial-gradient(circle, rgba(255, 255, 255, 0.08) 0%, rgba(255, 255, 255, 0) 70%);
+      filter: blur(80px);
+      pointer-events: none;
+      opacity: 1;
+    }
+
+    /* Mobile Viewport Shell (390 x 780) */
+    .phone-frame {
+      position: relative;
+      z-index: 2;
+      width: 390px;
+      height: 780px;
+      background: #000000;
+      border-radius: 36px;
+      border: 1px solid rgba(255, 255, 255, 0.14);
+      padding: 12px;
+      display: flex;
+      flex-direction: column;
+      overflow: hidden;
+      box-shadow: 0 32px 80px rgba(0, 0, 0, 0.85);
+    }
+
+    .admin-sheet {
+      flex: 1;
+      background: #0a0a0c;
+      border: 1px solid rgba(255, 255, 255, 0.12);
+      border-radius: 28px;
+      display: flex;
+      flex-direction: column;
+      overflow: hidden;
+      box-shadow: 0 20px 50px rgba(0, 0, 0, 0.8);
+    }
+
+    /* Top Bar (mismatched px-6 vs body p-4 before s1) */
+    .top-bar {
+      padding: 20px 24px 16px;
+      border-bottom: 1px solid rgba(255, 255, 255, 0.1);
+      background: rgba(14, 15, 20, 0.85);
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      gap: 8px;
+    }
+    .brand-left {
+      display: flex;
+      align-items: center;
+      gap: 12px;
+      min-width: 0;
+    }
+    .shield-box {
+      width: 40px;
+      height: 40px;
+      border-radius: 16px;
+      background: rgba(255, 255, 255, 0.06);
+      border: 1px solid rgba(255, 255, 255, 0.12);
+      display: flex;
+      align-items: center;
+      justify-content: center;
+      color: #ffffff;
+      flex-shrink: 0;
+    }
+    .title-row {
+      display: flex;
+      align-items: center;
+      gap: 6px;
+    }
+    .modal-title {
+      font-size: 16px;
+      font-weight: 700;
+      -webkit-text-stroke: 0.35px currentColor;
+      letter-spacing: -0.02em;
+      color: #ffffff;
+    }
+    .live-pill {
+      display: inline-flex;
+      align-items: center;
+      gap: 5px;
+      padding: 2px 7px;
+      border-radius: 99px;
+      background: rgba(16, 185, 129, 0.12);
+      border: 1px solid rgba(16, 185, 129, 0.25);
+      font-family: 'JetBrains Mono', monospace;
+      font-size: 10px;
+      font-weight: 700;
+      color: #34d399;
+    }
+    .live-dot {
+      width: 6px;
+      height: 6px;
+      border-radius: 3px;
+      background: #34d399;
+      box-shadow: 0 0 8px rgba(52, 211, 153, 0.85);
+    }
+    .sub-meta {
+      font-family: 'JetBrains Mono', monospace;
+      font-size: 11px;
+      color: rgba(255, 255, 255, 0.4);
+      margin-top: 2px;
+    }
+    .top-actions {
+      display: flex;
+      align-items: center;
+      gap: 8px;
+      flex-shrink: 0;
+    }
+    .icon-btn {
+      width: 36px;
+      height: 36px;
+      border-radius: 12px;
+      background: rgba(255, 255, 255, 0.06);
+      border: 1px solid rgba(255, 255, 255, 0.12);
+      display: flex;
+      align-items: center;
+      justify-content: center;
+      color: rgba(255, 255, 255, 0.65);
+    }
+
+    /* Tabs Bar */
+    .tabs-bar {
+      padding: 8px 24px 0;
+      border-bottom: 1px solid rgba(255, 255, 255, 0.1);
+      background: #0a0a0c;
+      display: flex;
+      gap: 6px;
+    }
+    .tab {
+      padding: 8px 12px 12px;
+      font-size: 12px;
+      font-weight: 700;
+      color: rgba(255, 255, 255, 0.42);
+      display: flex;
+      align-items: center;
+      gap: 6px;
+      position: relative;
+      white-space: nowrap;
+    }
+    .tab.active {
+      color: #ffffff;
+    }
+    .tab.active::after {
+      content: '';
+      position: absolute;
+      left: 0;
+      right: 0;
+      bottom: 0;
+      height: 2px;
+      background: #ffffff;
+      border-radius: 2px;
+    }
+    .tab-badge {
+      padding: 1px 6px;
+      border-radius: 99px;
+      background: rgba(255, 255, 255, 0.1);
+      font-family: 'JetBrains Mono', monospace;
+      font-size: 10px;
+      font-weight: 700;
+      color: rgba(255, 255, 255, 0.75);
+    }
+    .tab-badge.green {
+      background: rgba(16, 185, 129, 0.18);
+      color: #6ee7b7;
+    }
+
+    /* Body Stack */
+    .body-stack {
+      padding: 18px 16px;
+      display: flex;
+      flex-direction: column;
+      gap: 18px;
+      flex: 1;
+    }
+
+    /* 2-Col Mobile KPI Grid */
+    .kpi-grid {
+      display: grid;
+      grid-template-columns: repeat(2, 1fr);
+      gap: 12px;
+    }
+    .kpi-card {
+      padding: 16px;
+      border-radius: 20px;
+      background: rgba(255, 255, 255, 0.04);
+      border: 1px solid rgba(255, 255, 255, 0.12);
+      box-shadow: 0 8px 20px rgba(0, 0, 0, 0.45);
+      display: flex;
+      flex-direction: column;
+      gap: 12px;
+    }
+    .kpi-head {
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      gap: 6px;
+    }
+    .kpi-label {
+      font-family: 'JetBrains Mono', monospace;
+      font-size: 10px;
+      font-weight: 700;
+      text-transform: uppercase;
+      letter-spacing: 0.06em;
+      color: rgba(255, 255, 255, 0.5);
+    }
+    .kpi-label.green { color: #34d399; }
+    .kpi-icon {
+      width: 30px;
+      height: 30px;
+      border-radius: 10px;
+      background: rgba(255, 255, 255, 0.06);
+      display: flex;
+      align-items: center;
+      justify-content: center;
+      color: #ffffff;
+      flex-shrink: 0;
+    }
+    .kpi-icon.green {
+      background: rgba(16, 185, 129, 0.12);
+      color: #34d399;
+    }
+    .kpi-val-row {
+      display: flex;
+      align-items: baseline;
+      gap: 6px;
+    }
+    .kpi-val {
+      font-size: 24px;
+      font-weight: 700;
+      -webkit-text-stroke: 0.35px currentColor;
+      letter-spacing: -0.025em;
+      color: #ffffff;
+      font-variant-numeric: tabular-nums;
+    }
+    .kpi-val.green { color: #34d399; }
+    .kpi-unit {
+      font-family: 'JetBrains Mono', monospace;
+      font-size: 11px;
+      color: rgba(255, 255, 255, 0.4);
+    }
+
+    /* 7-Day Activity Mobile Card */
+    .panel-card {
+      padding: 16px;
+      border-radius: 20px;
+      background: rgba(255, 255, 255, 0.035);
+      border: 1px solid rgba(255, 255, 255, 0.12);
+      display: flex;
+      flex-direction: column;
+      gap: 12px;
+    }
+    .panel-head {
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+    }
+    .panel-title {
+      font-size: 13px;
+      font-weight: 700;
+      color: #ffffff;
+    }
+    .panel-sub {
+      font-family: 'JetBrains Mono', monospace;
+      font-size: 10px;
+      color: rgba(255, 255, 255, 0.42);
+    }
+    .bars-grid {
+      display: grid;
+      grid-template-columns: repeat(7, 1fr);
+      gap: 6px;
+      height: 92px;
+      align-items: end;
+      padding-top: 6px;
+    }
+    .bar-col {
+      display: flex;
+      flex-direction: column;
+      align-items: center;
+      justify-content: flex-end;
+      gap: 5px;
+      height: 100%;
+    }
+    .bar-mins {
+      font-family: 'JetBrains Mono', monospace;
+      font-size: 9px;
+      color: rgba(255, 255, 255, 0.42);
+      font-variant-numeric: tabular-nums;
+    }
+    .bar-rect {
+      width: 22px;
+      border-radius: 7px;
+      background: rgba(255, 255, 255, 0.22);
+      box-shadow: 0 2px 8px rgba(0, 0, 0, 0.35);
+    }
+    .bar-day {
+      font-family: 'JetBrains Mono', monospace;
+      font-size: 9px;
+      text-transform: uppercase;
+      color: rgba(255, 255, 255, 0.5);
+    }
+
+    /* Mobile User Card */
+    .user-card {
+      padding: 14px;
+      border-radius: 20px;
+      background: rgba(255, 255, 255, 0.035);
+      border: 1px solid rgba(255, 255, 255, 0.12);
+      display: flex;
+      flex-direction: column;
+      gap: 12px;
+    }
+    .user-top {
+      display: flex;
+      align-items: center;
+      gap: 10px;
+    }
+    .avatar {
+      width: 36px;
+      height: 36px;
+      border-radius: 12px;
+      background: rgba(255, 255, 255, 0.1);
+      border: 1px solid rgba(255, 255, 255, 0.1);
+      display: flex;
+      align-items: center;
+      justify-content: center;
+      font-size: 13px;
+      font-weight: 700;
+      color: #ffffff;
+    }
+    .user-meta {
+      display: flex;
+      flex-direction: column;
+      flex: 1;
+      min-width: 0;
+    }
+    .user-name-row {
+      display: flex;
+      align-items: center;
+      gap: 6px;
+    }
+    .user-name {
+      font-size: 13px;
+      font-weight: 700;
+      color: #ffffff;
+    }
+    .role-badge {
+      padding: 1px 6px;
+      border-radius: 6px;
+      background: rgba(255, 255, 255, 0.1);
+      border: 1px solid rgba(255, 255, 255, 0.1);
+      font-family: 'JetBrains Mono', monospace;
+      font-size: 9px;
+      font-weight: 700;
+      color: #ffffff;
+    }
+    .user-sub {
+      font-family: 'JetBrains Mono', monospace;
+      font-size: 10px;
+      color: rgba(255, 255, 255, 0.42);
+      margin-top: 2px;
+    }
+    .user-actions {
+      display: flex;
+      align-items: center;
+      justify-content: flex-end;
+      gap: 8px;
+      padding-top: 10px;
+      border-top: 1px solid rgba(255, 255, 255, 0.06);
+    }
+    .action-btn {
+      height: 34px;
+      padding: 0 10px;
+      border-radius: 10px;
+      background: rgba(255, 255, 255, 0.06);
+      border: 1px solid rgba(255, 255, 255, 0.08);
+      display: flex;
+      align-items: center;
+      gap: 5px;
+      font-family: 'JetBrains Mono', monospace;
+      font-size: 11px;
+      font-weight: 700;
+      color: rgba(255, 255, 255, 0.65);
+    }
+    .action-btn.green {
+      background: rgba(16, 185, 129, 0.1);
+      border-color: rgba(16, 185, 129, 0.2);
+      color: #34d399;
+    }
+    .action-btn.red {
+      background: rgba(239, 68, 68, 0.1);
+      border-color: rgba(239, 68, 68, 0.2);
+      color: #f87171;
+    }
+
+    /* ================= STEP 1: SPACING ================= */
+    .s1 .phone-frame { padding: 0; }
+    .s1 .top-bar { padding: 14px 16px; }
+    .s1 .tabs-bar { padding: 6px 16px 0; gap: 4px; }
+    .s1 .tab { padding: 8px 10px 10px; }
+    .s1 .body-stack { padding: 16px; gap: 16px; }
+    .s1 .kpi-card { padding: 14px; gap: 10px; }
+    .s1 .panel-card { padding: 14px; }
+    .s1 .user-card { padding: 14px; }
+
+    /* ================= STEP 2: COLOR AND ICONS ================= */
+    .s2 .ambient-glow { opacity: 0; }
+    .s2 .phone-frame { box-shadow: 0 0 0 rgba(0, 0, 0, 0); }
+    .s2 .admin-sheet {
+      background: #141415;
+      border-color: rgba(255, 255, 255, 0.08);
+      box-shadow: 0 0 0 rgba(0, 0, 0, 0);
+    }
+    .s2 .top-bar, .s2 .tabs-bar {
+      background: #141415;
+      border-color: rgba(255, 255, 255, 0.08);
+    }
+    .s2 .shield-box, .s2 .icon-btn {
+      background: #19191b;
+      border-color: rgba(255, 255, 255, 0.08);
+    }
+    .s2 .live-dot { box-shadow: 0 0 0 rgba(0, 0, 0, 0); }
+    .s2 .kpi-card, .s2 .panel-card, .s2 .user-card {
+      background: #19191b;
+      border-color: rgba(255, 255, 255, 0.08);
+      box-shadow: 0 0 0 rgba(0, 0, 0, 0);
+    }
+    .s2 .kpi-icon, .s2 .avatar {
+      background: #141415;
+      border: 1px solid rgba(255, 255, 255, 0.08);
+    }
+    .s2 .kpi-icon.green {
+      background: rgba(16, 185, 129, 0.1);
+      border-color: rgba(16, 185, 129, 0.2);
+    }
+    .s2 .bar-rect { box-shadow: 0 0 0 rgba(0, 0, 0, 0); }
+    .s2 .action-btn {
+      background: #141415;
+      border-color: rgba(255, 255, 255, 0.08);
+    }
+
+    /* ================= STEP 3: TYPE AND COPY ================= */
+    .s3 .modal-title {
+      font-weight: 500;
+      -webkit-text-stroke: 0px transparent;
+      color: #ededed;
+    }
+    .s3 .live-pill, .s3 .tab, .s3 .tab-badge { font-weight: 500; }
+    .s3 .kpi-label {
+      font-family: 'Space Grotesk', sans-serif;
+      font-size: 11px;
+      font-weight: 500;
+      text-transform: none;
+      letter-spacing: 0em;
+    }
+    .s3 .kpi-val {
+      font-weight: 500;
+      -webkit-text-stroke: 0px transparent;
+      color: #ededed;
+    }
+    .s3 .kpi-val.green { color: #34d399; }
+    .s3 .panel-title, .s3 .user-name, .s3 .role-badge, .s3 .action-btn { font-weight: 500; }
+    .s3 .bar-day { text-transform: none; font-size: 10px; }
+
+    /* ================= STEP 4: DETAILS ================= */
+    .s4 .admin-sheet {
+      border-radius: 0px;
+      border-width: 0px;
+    }
+    .s4 .shield-box { border-radius: 12px; width: 36px; height: 36px; }
+    .s4 .live-pill { border-radius: 6px; }
+    .s4 .icon-btn { border-radius: 8px; }
+    .s4 .tab-badge { border-radius: 6px; }
+    .s4 .kpi-card, .s4 .panel-card, .s4 .user-card { border-radius: 16px; }
+    .s4 .kpi-icon { border-radius: 8px; width: 28px; height: 28px; }
+    .s4 .bar-rect { border-radius: 6px; }
+    .s4 .action-btn { border-radius: 8px; }
+  </style>
+</head>
+<body>
+  <div class="page">
+    <div class="ambient-glow"></div>
+
+    <div class="phone-frame">
+      <div class="admin-sheet" data-radius data-slop="Floating box">
+        <div class="top-bar" data-gap="main">
+          <div class="brand-left">
+            <div class="shield-box">
+              <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round"><path d="M20 13c0 5-3.5 7.5-7.66 8.95a1 1 0 0 1-.67-.01C7.5 20.5 4 18 4 13V6a1 1 0 0 1 1-1c2 0 4.5-1.2 6.24-2.72a1.17 1.17 0 0 1 1.52 0C14.51 3.81 17 5 19 5a1 1 0 0 1 1 1z"/></svg>
+            </div>
+            <div>
+              <div class="title-row">
+                <span class="modal-title" data-slop="Text stroke">Command Center</span>
+                <span class="live-pill" data-radius>
+                  <span class="live-dot"></span>
+                  <span class="swap" data-at="3"><span class="from">LIVE</span><span class="to">Live</span></span>
+                </span>
+              </div>
+              <div class="sub-meta">48 accounts · Live DB</div>
+            </div>
+          </div>
+
+          <div class="top-actions">
+            <div class="icon-btn">
+              <svg width="13" height="13" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round"><path d="M3 12a9 9 0 0 1 9-9 9.75 9.75 0 0 1 6.74 2.74L21 8"/><path d="M21 3v5h-5"/><path d="M21 12a9 9 0 0 1-9 9 9.75 9.75 0 0 1-6.74-2.74L3 16"/><path d="M8 16H3v5"/></svg>
+            </div>
+            <div class="icon-btn">
+              <svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round"><path d="M18 6 6 18"/><path d="m6 6 12 12"/></svg>
+            </div>
+          </div>
+        </div>
+
+        <div class="tabs-bar" data-gap="main">
+          <div class="tab active">Overview</div>
+          <div class="tab">
+            <span>Live</span>
+            <span class="tab-badge green">6</span>
+          </div>
+          <div class="tab">
+            <span>Users</span>
+            <span class="tab-badge">48</span>
+          </div>
+          <div class="tab">System</div>
+        </div>
+
+        <div class="body-stack">
+          <div class="kpi-grid" data-gap="main">
+            <div class="kpi-card" data-radius data-slop="Shadow &amp; caps">
+              <div class="kpi-head">
+                <span class="kpi-label"><span class="swap" data-at="3"><span class="from">USERS</span><span class="to">Users</span></span></span>
+                <span class="kpi-icon">
+                  <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round"><path d="M16 21v-2a4 4 0 0 0-4-4H6a4 4 0 0 0-4 4v2"/><circle cx="9" cy="7" r="4"/></svg>
+                </span>
+              </div>
+              <div class="kpi-val-row">
+                <span class="kpi-val">48</span>
+                <span class="kpi-unit">accounts</span>
+              </div>
+            </div>
+
+            <div class="kpi-card">
+              <div class="kpi-head">
+                <span class="kpi-label green"><span class="swap" data-at="3"><span class="from">ACTIVE NOW</span><span class="to">Active Now</span></span></span>
+                <span class="kpi-icon green">
+                  <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round"><circle cx="12" cy="12" r="2"/><path d="M16.2 7.8c2.3 2.3 2.3 6.1 0 8.5"/><path d="M7.8 16.2c-2.3-2.3-2.3-6.1 0-8.5"/></svg>
+                </span>
+              </div>
+              <div class="kpi-val-row">
+                <span class="kpi-val green">6</span>
+                <span class="kpi-unit">sessions</span>
+              </div>
+            </div>
+
+            <div class="kpi-card">
+              <div class="kpi-head">
+                <span class="kpi-label"><span class="swap" data-at="3"><span class="from">HABITS DONE</span><span class="to">Habits Done</span></span></span>
+                <span class="kpi-icon">
+                  <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round"><circle cx="12" cy="12" r="10"/><path d="m9 12 2 2 4-4"/></svg>
+                </span>
+              </div>
+              <div class="kpi-val-row">
+                <span class="kpi-val">312</span>
+                <span class="kpi-unit">checked</span>
+              </div>
+            </div>
+
+            <div class="kpi-card">
+              <div class="kpi-head">
+                <span class="kpi-label"><span class="swap" data-at="3"><span class="from">FOCUS HOURS</span><span class="to">Focus Hours</span></span></span>
+                <span class="kpi-icon">
+                  <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round"><path d="M22 12h-2.48a2 2 0 0 0-1.93 1.46l-2.35 8.36a.25.25 0 0 1-.48 0L9.24 2.18a.25.25 0 0 0-.48 0l-2.35 8.36A2 2 0 0 1 4.49 12H2"/></svg>
+                </span>
+              </div>
+              <div class="kpi-val-row">
+                <span class="kpi-val">184</span>
+                <span class="kpi-unit">hours</span>
+              </div>
+            </div>
+          </div>
+
+          <div class="panel-card" data-gap="main">
+            <div class="panel-head">
+              <span class="panel-title">7-Day Activity</span>
+              <span class="panel-sub">Focus mins</span>
+            </div>
+            <div class="bars-grid">
+              <div class="bar-col"><span class="bar-mins">45m</span><div class="bar-rect" style="height: 36%"></div><span class="bar-day">Mon</span></div>
+              <div class="bar-col"><span class="bar-mins">80m</span><div class="bar-rect" style="height: 64%"></div><span class="bar-day">Tue</span></div>
+              <div class="bar-col"><span class="bar-mins">65m</span><div class="bar-rect" style="height: 52%"></div><span class="bar-day">Wed</span></div>
+              <div class="bar-col"><span class="bar-mins">110m</span><div class="bar-rect" style="height: 88%"></div><span class="bar-day">Thu</span></div>
+              <div class="bar-col"><span class="bar-mins">70m</span><div class="bar-rect" style="height: 56%"></div><span class="bar-day">Fri</span></div>
+              <div class="bar-col"><span class="bar-mins">95m</span><div class="bar-rect" style="height: 76%"></div><span class="bar-day">Sat</span></div>
+              <div class="bar-col"><span class="bar-mins">125m</span><div class="bar-rect" style="height: 100%"></div><span class="bar-day">Sun</span></div>
+            </div>
+          </div>
+
+          <div class="user-card" data-gap="main" data-radius>
+            <div class="user-top">
+              <div class="avatar">O</div>
+              <div class="user-meta">
+                <div class="user-name-row">
+                  <span class="user-name">Omar</span>
+                  <span class="role-badge"><span class="swap" data-at="3"><span class="from">ADMIN</span><span class="to">Admin</span></span></span>
+                </div>
+                <div class="user-sub">42h focus · 18 logs</div>
+              </div>
+            </div>
+            <div class="user-actions">
+              <span class="action-btn green">Spotify</span>
+              <span class="action-btn">Admin</span>
+              <span class="action-btn red">Block</span>
+            </div>
+          </div>
+        </div>
+      </div>
+    </div>
+  </div>
+</body>
+</html>
