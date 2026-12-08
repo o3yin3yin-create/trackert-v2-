@@ -412,6 +412,7 @@ export function UserButton({ afterSignOutUrl = '/', appearance = {} }) {
 
 export function SignIn({ onClose, embedded = false }) {
   const { isSignedIn, isSigningIn, signInWithGoogle } = useContext(AuthContext);
+  const buttonWrapperRef = useRef(null);
   const buttonContainerRef = useRef(null);
   const [isRendered, setIsRendered] = useState(false);
 
@@ -421,12 +422,18 @@ export function SignIn({ onClose, embedded = false }) {
     }
   }, [isSignedIn]);
 
-  // Render official Google button into container
+  // Render official Google button matched to inner card width (260–400px)
   useEffect(() => {
     let active = true;
+    let lastRenderedWidth = 0;
+    let resizeTimer = null;
 
-    const renderBtn = () => {
+    const renderBtn = (force = false) => {
       if (window.google?.accounts?.id && buttonContainerRef.current) {
+        const measured = buttonWrapperRef.current?.clientWidth || 340;
+        const btnWidth = Math.min(400, Math.max(260, Math.floor(measured)));
+        if (!force && Math.abs(btnWidth - lastRenderedWidth) < 8) return;
+        lastRenderedWidth = btnWidth;
         buttonContainerRef.current.innerHTML = '';
         window.google.accounts.id.renderButton(buttonContainerRef.current, {
           theme: 'outline',
@@ -434,7 +441,7 @@ export function SignIn({ onClose, embedded = false }) {
           type: 'standard',
           shape: 'pill',
           text: 'continue_with',
-          width: 310,
+          width: btnWidth,
           logo_alignment: 'left',
           locale: 'en',
         });
@@ -442,23 +449,33 @@ export function SignIn({ onClose, embedded = false }) {
       }
     };
 
+    let pollInterval = null;
     if (window.google?.accounts?.id) {
-      renderBtn();
+      renderBtn(true);
     } else {
-      const interval = setInterval(() => {
+      pollInterval = setInterval(() => {
         if (window.google?.accounts?.id) {
-          clearInterval(interval);
-          renderBtn();
+          clearInterval(pollInterval);
+          pollInterval = null;
+          renderBtn(true);
         }
       }, 120);
-      return () => {
-        active = false;
-        clearInterval(interval);
-      };
+    }
+
+    let observer = null;
+    if (typeof ResizeObserver !== 'undefined' && buttonWrapperRef.current) {
+      observer = new ResizeObserver(() => {
+        if (resizeTimer) clearTimeout(resizeTimer);
+        resizeTimer = setTimeout(() => renderBtn(false), 120);
+      });
+      observer.observe(buttonWrapperRef.current);
     }
 
     return () => {
       active = false;
+      if (pollInterval) clearInterval(pollInterval);
+      if (resizeTimer) clearTimeout(resizeTimer);
+      if (observer) observer.disconnect();
     };
   }, []);
 
@@ -520,11 +537,11 @@ export function SignIn({ onClose, embedded = false }) {
       </div>
 
       {/* High-Contrast Pill Google Button Container */}
-      <div className="w-full flex justify-center py-0.5 min-h-[44px]">
+      <div ref={buttonWrapperRef} className="w-full flex justify-center py-0.5 min-h-[44px]">
         <div
           ref={buttonContainerRef}
-          className={`flex justify-center items-center rounded-full overflow-hidden ${!isRendered ? 'hidden' : ''}`}
-          style={{ borderRadius: '9999px', overflow: 'hidden', minWidth: '300px', minHeight: '44px' }}
+          className={`w-full flex justify-center items-center rounded-full overflow-hidden ${!isRendered ? 'hidden' : ''}`}
+          style={{ borderRadius: '9999px', overflow: 'hidden', minHeight: '44px' }}
         />
         {!isRendered && (
           <button

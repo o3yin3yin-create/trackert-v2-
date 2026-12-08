@@ -98,37 +98,46 @@ export function PreLoginWelcomeTourModal() {
 
       {/* Main Centered Welcome Hero & Sign-In */}
       <main className="relative z-10 w-full max-w-md lg:max-w-5xl mx-auto px-5 sm:px-6 py-6 flex-1 flex items-center justify-center">
-        <div className="w-full grid grid-cols-1 lg:grid-cols-12 gap-6 lg:gap-12 items-center">
+        <div className="w-full grid grid-cols-1 lg:grid-cols-12 gap-5 lg:gap-12 items-center">
           {/* Left Column: Brand Manifesto & Philosophy */}
           <div className="lg:col-span-7 flex flex-col items-center lg:items-start text-center lg:text-left">
-            <h1 className="text-[32px] sm:text-5xl font-black text-white tracking-tight leading-[1.1] mb-3.5">
+            <h1 className="text-[28px] sm:text-[34px] lg:text-5xl font-black text-white tracking-tight leading-[1.12] mb-3.5">
               Own Your Today.
               <br />
               <span className="text-white/45 font-bold">Shape Your Tomorrow.</span>
             </h1>
 
-            <p className="text-[13px] sm:text-sm text-white/50 leading-relaxed max-w-[36ch] sm:max-w-md mb-6 font-normal text-balance">
+            <p className="text-[13px] lg:text-sm text-white/50 leading-relaxed max-w-[38ch] lg:max-w-md mb-6 font-normal text-balance">
               A quiet, distraction-free dark workspace built for students, builders, and high performers who value real daily momentum.
             </p>
 
-            {/* Unified Manifesto Card (Mobile: 1 clean divided card aligned pixel-for-pixel with Sign-In below; Desktop: 3 symmetrical tiles) */}
-            <div className="w-full rounded-3xl bg-[#0d0d0f] border border-white/10 divide-y divide-white/[0.07] sm:divide-y-0 sm:bg-transparent sm:border-0 sm:grid sm:grid-cols-3 sm:gap-2.5 overflow-hidden">
-              <div className="px-4 py-3 sm:p-3.5 sm:rounded-2xl sm:bg-[#0d0d0f] sm:border sm:border-white/10 flex sm:flex-col items-center sm:items-start justify-between sm:justify-start gap-2 sm:gap-1">
-                <span className="text-xs font-mono font-semibold text-white whitespace-nowrap">01 · Clarity</span>
-                <span className="text-[11px] text-white/45 leading-snug text-right sm:text-left">Zero clutter, pure dark UI</span>
+            {/* Unified Manifesto Card (< lg: 1 clean divided card aligned pixel-for-pixel with Sign-In below; lg+: 3 symmetrical tiles) */}
+            <div className="w-full rounded-3xl bg-[#0d0d0f] border border-white/10 divide-y divide-white/[0.07] lg:divide-y-0 lg:bg-transparent lg:border-0 lg:grid lg:grid-cols-3 lg:gap-3 overflow-hidden">
+              <div className="px-4 py-3.5 lg:p-4 lg:rounded-2xl lg:bg-[#0d0d0f] lg:border lg:border-white/10 flex lg:flex-col items-center lg:items-start justify-between lg:justify-start gap-3 lg:gap-1.5">
+                <div className="flex items-center lg:flex-col lg:items-start gap-2 lg:gap-1 min-w-0">
+                  <span className="text-[11px] font-mono text-white/40">01</span>
+                  <span className="text-xs lg:text-sm font-semibold text-white">Clarity</span>
+                </div>
+                <span className="text-[11px] text-white/45 leading-snug text-right lg:text-left">Zero clutter, pure dark UI</span>
               </div>
-              <div className="px-4 py-3 sm:p-3.5 sm:rounded-2xl sm:bg-[#0d0d0f] sm:border sm:border-white/10 flex sm:flex-col items-center sm:items-start justify-between sm:justify-start gap-2 sm:gap-1">
-                <span className="text-xs font-mono font-semibold text-white whitespace-nowrap">02 · Offline-first</span>
-                <span className="text-[11px] text-white/45 leading-snug text-right sm:text-left">Local speed &amp; cloud sync</span>
+              <div className="px-4 py-3.5 lg:p-4 lg:rounded-2xl lg:bg-[#0d0d0f] lg:border lg:border-white/10 flex lg:flex-col items-center lg:items-start justify-between lg:justify-start gap-3 lg:gap-1.5">
+                <div className="flex items-center lg:flex-col lg:items-start gap-2 lg:gap-1 min-w-0">
+                  <span className="text-[11px] font-mono text-white/40">02</span>
+                  <span className="text-xs lg:text-sm font-semibold text-white">Offline-first</span>
+                </div>
+                <span className="text-[11px] text-white/45 leading-snug text-right lg:text-left">Local speed &amp; cloud sync</span>
               </div>
-              <div className="px-4 py-3 sm:p-3.5 sm:rounded-2xl sm:bg-[#0d0d0f] sm:border sm:border-white/10 flex sm:flex-col items-center sm:items-start justify-between sm:justify-start gap-2 sm:gap-1">
-                <span className="text-xs font-mono font-semibold text-white whitespace-nowrap">03 · Free forever</span>
-                <span className="text-[11px] text-white/45 leading-snug text-right sm:text-left">No ads, no paywalls</span>
+              <div className="px-4 py-3.5 lg:p-4 lg:rounded-2xl lg:bg-[#0d0d0f] lg:border lg:border-white/10 flex lg:flex-col items-center lg:items-start justify-between lg:justify-start gap-3 lg:gap-1.5">
+                <div className="flex items-center lg:flex-col lg:items-start gap-2 lg:gap-1 min-w-0">
+                  <span className="text-[11px] font-mono text-white/40">03</span>
+                  <span className="text-xs lg:text-sm font-semibold text-white">Free forever</span>
+                </div>
+                <span className="text-[11px] text-white/45 leading-snug text-right lg:text-left">No ads, no paywalls</span>
               </div>
             </div>
           </div>
 
-          {/* Right Column: Official Google Sign-In Card (exact same width rail on mobile) */}
+          {/* Right Column: Official Google Sign-In Card (exact same width rail on mobile/tablet) */}
           <div className="lg:col-span-5 w-full flex flex-col items-center">
             <SignIn embedded={true} />
           </div>
