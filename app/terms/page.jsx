@@ -76,7 +76,7 @@ export default function TermsPage() {
             <span>·</span>
             <Link href="/security" className="hover:text-white transition-colors">Security & Privacy</Link>
             <span>·</span>
-            <Link href="/download" className="hover:text-white transition-colors">Downloads</Link>
+            <Link href="/guide" className="hover:text-white transition-colors">User Guide</Link>
           </div>
         </div>
       </div>

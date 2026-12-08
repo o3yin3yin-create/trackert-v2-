@@ -33,7 +33,7 @@ const FriendsModal = dynamic(() => import('../components/FriendsModal'), { ssr: 
 const WeeklyScheduleCalendar = dynamic(() => import('../components/WeeklyScheduleCalendar'), { ssr: false });
 const PrivacyModal = dynamic(() => import('../components/PrivacyModal'), { ssr: false });
 const SpotifyInviteModal = dynamic(() => import('../components/SpotifyInviteModal'), { ssr: false });
-const UpdateModal = dynamic(() => import('../components/UpdateModal'), { ssr: false });
+const InstallGuideModal = dynamic(() => import('../components/InstallGuideModal'), { ssr: false });
 const HabitPresetsModal = dynamic(() => import('../components/HabitPresetsModal'), { ssr: false });
 const AthkarModal = dynamic(() => import('../components/AthkarModal'), { ssr: false });
 const AmbientSoundModal = dynamic(() => import('../components/ambient/AmbientSoundModal'), { ssr: false });
@@ -51,40 +51,7 @@ import { HABIT_PRESETS, getLocalizedPreset } from '../lib/habitPresets';
 import { guideSections } from '../lib/guideContent';
 import { getDisplayFriend, formatBriefActivity, getActivityBadge, getSafeTrackArt, getIslandDetails, PRESENCE_PRESETS } from '../lib/friendsPresets';
 
-const APP_CLIENT_VERSION = '1.7.1';
-
-function compareSemver(v1, v2) {
-  if (!v1 || !v2) return 0;
-  const p1 = String(v1).replace(/^v/, '').split('.').map(n => parseInt(n, 10) || 0);
-  const p2 = String(v2).replace(/^v/, '').split('.').map(n => parseInt(n, 10) || 0);
-  for (let i = 0; i < Math.max(p1.length, p2.length); i++) {
-    const num1 = p1[i] || 0;
-    const num2 = p2[i] || 0;
-    if (num1 > num2) return 1;
-    if (num1 < num2) return -1;
-  }
-  return 0;
-}
-
-function detectClientPlatform() {
-  if (typeof window === 'undefined') return 'web';
-  const ua = navigator.userAgent || '';
-  const isTauri = !!(
-    window.__TAURI_INTERNALS__ || 
-    window.__TAURI__ || 
-    (typeof window.isTauri === 'function' ? window.isTauri() : window.isTauri) ||
-    window.location.protocol === 'tauri:' ||
-    window.location.protocol === 'asset:' ||
-    window.location.hostname === 'tauri.localhost'
-  );
-  
-  if (/Android/i.test(ua)) return 'android';
-  if (/iPhone|iPad|iPod/i.test(ua)) return 'ios';
-  if (/Macintosh|Mac OS/i.test(ua)) return isTauri ? 'mac-tauri' : 'mac';
-  if (/Windows/i.test(ua)) return isTauri ? 'windows-tauri' : 'windows';
-  if (/Linux/i.test(ua)) return isTauri ? 'linux-tauri' : 'linux';
-  return 'web';
-}
+const APP_CLIENT_VERSION = '2.0.0';
 
 function SettingsRow({ icon: Icon, iconProps = {}, title, subtitle, trailing, onClick, href, target, rel, danger = false, disabled = false, className, iconClassName }) {
   const tone = danger
@@ -1715,75 +1682,16 @@ function AppContent({ isPreview = false }) {
   const [isClearingCache, setIsClearingCache] = useState(false);
   const [cacheClearedSuccess, setCacheClearedSuccess] = useState(false);
   const [appLinkCopied, setAppLinkCopied] = useState(false);
-  const [isUpdateModalOpen, setIsUpdateModalOpen] = useState(false);
-  const [updateInfo, setUpdateInfo] = useState({
-    hasUpdate: false,
-    latestVersion: APP_CLIENT_VERSION,
-    currentVersion: APP_CLIENT_VERSION,
-    downloadUrl: '/bokra-windows.zip',
-    platform: 'web',
-    notes: '',
-    isChecking: false,
-    downloads: null
-  });
-
-  const checkForAppUpdates = useCallback(async (manual = false) => {
-    setUpdateInfo(prev => ({ ...prev, isChecking: true }));
-    try {
-      const res = await fetch('/api/version');
-      if (!res.ok) throw new Error('Failed to fetch version');
-      const data = await res.json();
-      const detected = detectClientPlatform();
-      const hasUpdate = compareSemver(data.version, APP_CLIENT_VERSION) > 0;
-
-      // Detect macOS architecture: Intel vs Apple Silicon
-      let detectedPlatform = detected;
-      if (detected.startsWith('mac')) {
-        const ua = typeof navigator !== 'undefined' ? (navigator.userAgent || '') : '';
-        // Intel Macs report "Intel" in userAgent; Apple Silicon Macs running native report "Mac" without Intel
-        const isIntel = /Intel/i.test(ua);
-        detectedPlatform = isIntel ? 'mac-intel' : 'mac';
-      }
-
-      let targetUrl = '/download';
-      if (detectedPlatform === 'mac-intel') targetUrl = data.downloads?.macIntel || data.downloads?.mac || targetUrl;
-      else if (detectedPlatform.startsWith('mac')) targetUrl = data.downloads?.macSilicon || data.downloads?.mac || targetUrl;
-      else if (detectedPlatform.startsWith('windows')) targetUrl = data.downloads?.windows || targetUrl;
-      else if (detectedPlatform === 'android') targetUrl = data.downloads?.android || targetUrl;
-      else if (detectedPlatform.startsWith('linux')) targetUrl = data.downloads?.linuxAppImage || data.downloads?.linuxDeb || targetUrl;
-
-      setUpdateInfo({
-        hasUpdate,
-        latestVersion: data.version || APP_CLIENT_VERSION,
-        currentVersion: APP_CLIENT_VERSION,
-        downloadUrl: targetUrl,
-        platform: detectedPlatform,
-        notes: data.notes || '',
-        isChecking: false,
-        downloads: data.downloads || null
-      });
-    } catch {
-      setUpdateInfo(prev => ({ ...prev, isChecking: false }));
-    }
-  }, []);
-
-  useEffect(() => {
-    if (typeof window !== 'undefined') {
-      const timer = setTimeout(() => {
-        checkForAppUpdates(false);
-      }, 3000);
-      return () => clearTimeout(timer);
-    }
-  }, [checkForAppUpdates]);
+  const [isInstallGuideOpen, setIsInstallGuideOpen] = useState(false);
 
   const handleShareApp = async () => {
-    const downloadUrl = typeof window !== 'undefined' ? `${window.location.origin}/download` : 'https://bokra101.vercel.app/download';
+    const shareUrl = typeof window !== 'undefined' ? window.location.origin : 'https://bokra101.vercel.app';
     try {
       if (typeof navigator !== 'undefined' && navigator.clipboard) {
-        await navigator.clipboard.writeText(downloadUrl);
+        await navigator.clipboard.writeText(shareUrl);
       } else {
         const ta = document.createElement('textarea');
-        ta.value = downloadUrl;
+        ta.value = shareUrl;
         document.body.appendChild(ta);
         ta.select();
         document.execCommand('copy');
@@ -3888,8 +3796,8 @@ function AppContent({ isPreview = false }) {
       case 'howto':
         setIsHowToUseOpen(visible);
         break;
-      case 'update':
-        setIsUpdateModalOpen(visible);
+      case 'installGuide':
+        setIsInstallGuideOpen(visible);
         break;
       case 'admin':
         setIsAdminPanelOpen(visible);
@@ -4030,7 +3938,7 @@ function AppContent({ isPreview = false }) {
     setIsScheduleCalendarOpen(false);
     setViewedFriendSchedule(null);
     setIsPrivacyModalOpen(false);
-    setIsUpdateModalOpen(false);
+    setIsInstallGuideOpen(false);
     setIsAdminPanelOpen(false);
     setIsSpotifyInviteModalOpen(false);
     setIsBoardingPassOpen(false);
@@ -11939,9 +11847,6 @@ function AppContent({ isPreview = false }) {
                   aria-label="Settings"
                 >
                   <Settings size={18} />
-                  {updateInfo.hasUpdate && (
-                    <span className="absolute top-1.5 right-1.5 w-2 h-2 rounded-full bg-emerald-400 border border-black" />
-                  )}
                 </button>
 
                 {isSettingsMenuOpen && createPortal(
@@ -11958,7 +11863,6 @@ function AppContent({ isPreview = false }) {
                     themeColor={themeColor}
                     hasSpotifyAccess={hasSpotifyAccess}
                     isSpotifyConnected={isSpotifyConnected}
-                    updateInfo={updateInfo}
                     appVersion={APP_CLIENT_VERSION}
                     appLinkCopied={appLinkCopied}
                     isClearingCache={isClearingCache}
@@ -11974,7 +11878,7 @@ function AppContent({ isPreview = false }) {
                       }
                     }}
                     onDisconnectSpotify={handleDisconnectSpotify}
-                    onCheckUpdates={() => checkForAppUpdates(true)}
+                    onOpenInstallGuide={() => pushNav('installGuide')}
                     onOpenTour={() => {
                       setIsSettingsMenuOpen(false);
                       setIsPostLoginTourOpen(true);
@@ -12303,14 +12207,11 @@ function AppContent({ isPreview = false }) {
             document.body
           )}
 
-          {/* ---------------- UPDATE MODAL ---------------- */}
-          {isUpdateModalOpen && typeof document !== 'undefined' && createPortal(
-            <UpdateModal 
-              isOpen={isUpdateModalOpen}
+          {/* ---------------- INSTALL GUIDE MODAL ---------------- */}
+          {isInstallGuideOpen && typeof document !== 'undefined' && createPortal(
+            <InstallGuideModal
+              isOpen={isInstallGuideOpen}
               onClose={popNav}
-              updateInfo={updateInfo}
-              onCheckAgain={checkForAppUpdates}
-              lang={lang}
             />,
             document.body
           )}

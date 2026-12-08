@@ -1,11 +1,13 @@
 'use client';
 
-import React from 'react';
+import React, { useState } from 'react';
+import { motion, AnimatePresence } from 'framer-motion';
 import {
   BarChart2,
   BookOpen,
   CalendarCheck2,
   Check,
+  ChevronDown,
   ChevronRight,
   Download,
   ExternalLink,
@@ -27,6 +29,82 @@ import {
 } from 'lucide-react';
 import AvatarIcon from './AvatarIcon';
 import PushNotificationsCard from './PushNotificationsCard';
+
+const ACCORDION_EASE = [0.22, 1, 0.36, 1];
+
+function CollapsibleCategory({
+  icon: Icon,
+  customIcon,
+  title,
+  subtitle,
+  count,
+  isOpen,
+  onToggle,
+  children,
+}) {
+  return (
+    <div className="rounded-2xl bg-[#0B0B0D] border border-white/[0.08] overflow-hidden transition-colors">
+      <button
+        type="button"
+        onClick={onToggle}
+        aria-expanded={isOpen}
+        className="w-full px-4 py-3.5 flex items-center justify-between gap-3 text-left hover:bg-white/[0.03] transition-colors cursor-pointer"
+      >
+        <div className="flex items-center gap-3 min-w-0">
+          {customIcon ? (
+            customIcon
+          ) : (
+            <div
+              className={`w-9 h-9 rounded-xl flex items-center justify-center shrink-0 border transition-colors ${
+                isOpen
+                  ? 'bg-white text-black border-white'
+                  : 'bg-white/[0.06] text-white/80 border-white/[0.08]'
+              }`}
+            >
+              <Icon size={16} strokeWidth={1.7} />
+            </div>
+          )}
+          <div className="min-w-0">
+            <div className="flex items-center gap-2">
+              <span className="text-sm font-semibold text-white truncate">{title}</span>
+              {typeof count === 'number' && (
+                <span className="text-[10px] font-mono text-white/40 px-1.5 py-0.5 rounded-md bg-white/[0.05] tabular-nums shrink-0">
+                  {count}
+                </span>
+              )}
+            </div>
+            {subtitle && (
+              <div className="text-xs text-white/45 truncate mt-0.5">{subtitle}</div>
+            )}
+          </div>
+        </div>
+
+        <ChevronDown
+          size={16}
+          strokeWidth={1.8}
+          className={`text-white/45 shrink-0 transition-transform duration-200 ${
+            isOpen ? 'rotate-180 text-white' : 'rotate-0'
+          }`}
+        />
+      </button>
+
+      <AnimatePresence initial={false}>
+        {isOpen && (
+          <motion.div
+            key="content"
+            initial={{ height: 0, opacity: 0 }}
+            animate={{ height: 'auto', opacity: 1 }}
+            exit={{ height: 0, opacity: 0 }}
+            transition={{ duration: 0.22, ease: ACCORDION_EASE }}
+            className="overflow-hidden"
+          >
+            <div className="border-t border-white/[0.07]">{children}</div>
+          </motion.div>
+        )}
+      </AnimatePresence>
+    </div>
+  );
+}
 
 function MonochromeRow({
   icon: Icon,
@@ -108,7 +186,6 @@ const SettingsModal = React.memo(function SettingsModal({
   themeColor,
   hasSpotifyAccess,
   isSpotifyConnected,
-  updateInfo,
   appVersion,
   appLinkCopied,
   isClearingCache,
@@ -117,14 +194,20 @@ const SettingsModal = React.memo(function SettingsModal({
   onAuthAction,
   onResetLocalData,
   onDisconnectSpotify,
-  onCheckUpdates,
+  onOpenInstallGuide,
   onOpenTour,
   onShareApp,
   onClearCache,
   onVersionTap,
   onDismissForLink,
 }) {
+  const [openCategory, setOpenCategory] = useState(null);
+
   if (!isOpen) return null;
+
+  const toggleCategory = (id) => {
+    setOpenCategory((prev) => (prev === id ? null : id));
+  };
 
   return (
     <div className="fixed inset-0 z-[10000] bg-black overflow-y-auto text-white animate-in fade-in duration-150">
@@ -136,7 +219,7 @@ const SettingsModal = React.memo(function SettingsModal({
               <h2 className="text-xl font-semibold tracking-tight text-white">
                 {tEn('settings')}
               </h2>
-              <p className="text-xs text-white/45 mt-0.5">Account, rhythm and preferences</p>
+              <p className="text-xs text-white/45 mt-0.5">Tap any category to expand</p>
             </div>
             <button
               type="button"
@@ -148,54 +231,64 @@ const SettingsModal = React.memo(function SettingsModal({
             </button>
           </div>
 
-          <div className="flex flex-col gap-6 pb-8">
+          <div className="flex flex-col gap-3 pb-8">
             {/* Group 1: Account */}
-            <div className="flex flex-col gap-2">
-              <span className="text-xs text-white/45 px-1">{tEn('settingsAccount')}</span>
+            <CollapsibleCategory
+              icon={User}
+              customIcon={
+                isSignedIn && user ? (
+                  <div className="w-9 h-9 rounded-xl bg-white/[0.06] border border-white/[0.12] flex items-center justify-center shrink-0 overflow-hidden">
+                    <AvatarIcon
+                      name={isMounted ? avatar : 'user'}
+                      size={
+                        avatar && (avatar.startsWith('data:') || avatar.startsWith('http'))
+                          ? undefined
+                          : 18
+                      }
+                      className="w-full h-full object-cover"
+                    />
+                  </div>
+                ) : undefined
+              }
+              title={
+                isSignedIn && user
+                  ? user.fullName || user.firstName || tEn('settingsAccount')
+                  : tEn('settingsAccount')
+              }
+              subtitle={
+                isSignedIn && user
+                  ? user.primaryEmailAddress?.emailAddress || 'Profile, avatar & sign out'
+                  : 'Sign in or manage guest data'
+              }
+              isOpen={openCategory === 'account'}
+              onToggle={() => toggleCategory('account')}
+            >
               {isSignedIn && user ? (
-                <div className="rounded-2xl bg-[#0B0B0D] border border-white/[0.08] divide-y divide-white/[0.07] overflow-hidden">
-                  <div className="p-4 flex items-center justify-between gap-3">
-                    <div className="flex items-center gap-3 min-w-0">
-                      <div className="w-11 h-11 rounded-xl bg-white/[0.06] border border-white/[0.10] flex items-center justify-center shrink-0 overflow-hidden">
-                        <AvatarIcon
-                          name={isMounted ? avatar : 'user'}
-                          size={
-                            avatar && (avatar.startsWith('data:') || avatar.startsWith('http'))
-                              ? undefined
-                              : 20
-                          }
-                          className="w-full h-full object-cover"
-                        />
-                      </div>
-                      <div className="min-w-0">
-                        <div className="flex items-center gap-2 min-w-0">
-                          <span className="text-sm font-semibold text-white truncate">
-                            {user.fullName || user.firstName || 'Explorer'}
-                          </span>
-                          {isAdmin && (
-                            <span className="px-1.5 py-0.5 rounded-md bg-white/[0.08] border border-white/[0.14] text-[10px] font-mono text-white/75 shrink-0">
-                              dev
-                            </span>
-                          )}
-                        </div>
-                        <div className="text-xs text-white/45 truncate mt-0.5">
-                          {user.primaryEmailAddress?.emailAddress || 'bokra companion'}
-                        </div>
-                      </div>
+                <div className="divide-y divide-white/[0.07]">
+                  <div className="px-4 py-3.5 flex items-center justify-between gap-3">
+                    <div className="flex items-center gap-2 min-w-0">
+                      <span className="text-xs text-white/55 truncate">
+                        {user.primaryEmailAddress?.emailAddress || 'bokra companion'}
+                      </span>
+                      {isAdmin && (
+                        <span className="px-1.5 py-0.5 rounded-md bg-white/[0.08] border border-white/[0.14] text-[10px] font-mono text-white/75 shrink-0">
+                          dev
+                        </span>
+                      )}
                     </div>
                     <button
                       type="button"
                       onClick={() => onPushNav('avatar')}
                       className="px-3 py-1.5 rounded-xl bg-white/[0.08] hover:bg-white/[0.14] text-xs font-medium text-white transition-colors shrink-0 cursor-pointer"
                     >
-                      {tEn('edit')}
+                      {tEn('edit')} Avatar
                     </button>
                   </div>
 
                   <MonochromeRow
                     icon={User}
                     title="Your profile"
-                    subtitle="Photo, wake-up time, birthday and goals"
+                    subtitle="Photo, wake-up time, evening wrap-up & goals"
                     onClick={() => onPushNav('profile')}
                   />
                   <MonochromeRow
@@ -207,18 +300,13 @@ const SettingsModal = React.memo(function SettingsModal({
                   />
                 </div>
               ) : (
-                <div className="p-4 rounded-2xl bg-[#0B0B0D] border border-white/[0.08] flex flex-col gap-3">
+                <div className="p-4 flex flex-col gap-3">
                   <div className="flex items-center justify-between gap-3">
-                    <div className="flex items-center gap-3 min-w-0">
-                      <div className="w-9 h-9 rounded-xl bg-white/[0.06] text-white/80 flex items-center justify-center shrink-0">
-                        <User size={17} strokeWidth={1.6} />
+                    <div className="min-w-0">
+                      <div className="text-sm font-medium text-white truncate">
+                        {tEn('signInTitle')}
                       </div>
-                      <div className="min-w-0">
-                        <div className="text-sm font-medium text-white truncate">
-                          {tEn('signInTitle')}
-                        </div>
-                        <div className="text-xs text-white/45 truncate">{tEn('signInDesc')}</div>
-                      </div>
+                      <div className="text-xs text-white/45 truncate">{tEn('signInDesc')}</div>
                     </div>
                     <button
                       type="button"
@@ -243,12 +331,22 @@ const SettingsModal = React.memo(function SettingsModal({
                   </div>
                 </div>
               )}
-            </div>
+            </CollapsibleCategory>
 
             {/* Group 2: Preferences */}
-            <div className="flex flex-col gap-2">
-              <span className="text-xs text-white/45 px-1">{tEn('settingsPreferences')}</span>
-              <div className="rounded-2xl bg-[#0B0B0D] border border-white/[0.08] divide-y divide-white/[0.07] overflow-hidden">
+            <CollapsibleCategory
+              icon={Palette}
+              title={tEn('settingsPreferences')}
+              subtitle={
+                hasSpotifyAccess || isSpotifyConnected
+                  ? 'Appearance, Spotify & push notifications'
+                  : 'Appearance & push notifications'
+              }
+              count={hasSpotifyAccess || isSpotifyConnected ? 3 : 2}
+              isOpen={openCategory === 'preferences'}
+              onToggle={() => toggleCategory('preferences')}
+            >
+              <div className="divide-y divide-white/[0.07]">
                 <MonochromeRow
                   icon={Palette}
                   title={tEn('appearance')}
@@ -321,22 +419,30 @@ const SettingsModal = React.memo(function SettingsModal({
                     )}
                   </div>
                 )}
-              </div>
 
-              <PushNotificationsCard
-                lang="en"
-                isSignedIn={Boolean(isSignedIn && user)}
-                onAuthRequired={() => {
-                  onDismissForLink();
-                  onAuthAction();
-                }}
-              />
-            </div>
+                <div className="p-3">
+                  <PushNotificationsCard
+                    lang="en"
+                    isSignedIn={Boolean(isSignedIn && user)}
+                    onAuthRequired={() => {
+                      onDismissForLink();
+                      onAuthAction();
+                    }}
+                  />
+                </div>
+              </div>
+            </CollapsibleCategory>
 
             {/* Group 3: Activity & Privacy */}
-            <div className="flex flex-col gap-2">
-              <span className="text-xs text-white/45 px-1">{tEn('settingsActivity')}</span>
-              <div className="rounded-2xl bg-[#0B0B0D] border border-white/[0.08] divide-y divide-white/[0.07] overflow-hidden">
+            <CollapsibleCategory
+              icon={BarChart2}
+              title={tEn('settingsActivity')}
+              subtitle="Analytics, Close today, friends, privacy & shields"
+              count={5}
+              isOpen={openCategory === 'activity'}
+              onToggle={() => toggleCategory('activity')}
+            >
+              <div className="divide-y divide-white/[0.07]">
                 <MonochromeRow
                   icon={BarChart2}
                   title={tEn('analytics')}
@@ -368,36 +474,23 @@ const SettingsModal = React.memo(function SettingsModal({
                   onClick={() => onPushNav('cards')}
                 />
               </div>
-            </div>
+            </CollapsibleCategory>
 
             {/* Group 4: App & Support */}
-            <div className="flex flex-col gap-2">
-              <span className="text-xs text-white/45 px-1">{tEn('settingsAppSupport')}</span>
-              <div className="rounded-2xl bg-[#0B0B0D] border border-white/[0.08] divide-y divide-white/[0.07] overflow-hidden">
+            <CollapsibleCategory
+              icon={Download}
+              title={tEn('settingsAppSupport')}
+              subtitle="Install guide, quick tour, share & cache"
+              count={isAdmin ? 6 : 5}
+              isOpen={openCategory === 'app'}
+              onToggle={() => toggleCategory('app')}
+            >
+              <div className="divide-y divide-white/[0.07]">
                 <MonochromeRow
-                  icon={RotateCcw}
-                  iconClassName={updateInfo.isChecking ? 'animate-spin' : ''}
-                  title={tEn('checkUpdates')}
-                  subtitle={
-                    updateInfo.hasUpdate
-                      ? `${tEn('newVersionAvailable')} v${updateInfo.latestVersion}`
-                      : tEn('updateDesc')
-                  }
-                  meta={updateInfo.hasUpdate ? undefined : `v${appVersion}`}
-                  onClick={() => {
-                    onPushNav('update');
-                    onCheckUpdates();
-                  }}
-                  trailing={
-                    updateInfo.hasUpdate ? (
-                      <div className="flex items-center gap-2">
-                        <span className="px-2 py-0.5 rounded-full bg-white text-black text-[10px] font-mono font-semibold">
-                          Update
-                        </span>
-                        <ChevronRight size={15} strokeWidth={1.6} className="text-white/50" />
-                      </div>
-                    ) : undefined
-                  }
+                  icon={Download}
+                  title="How to install"
+                  subtitle="Install bokra on iOS, Android, Mac & Windows"
+                  onClick={onOpenInstallGuide}
                 />
                 <MonochromeRow
                   icon={Sparkles}
@@ -410,13 +503,6 @@ const SettingsModal = React.memo(function SettingsModal({
                   title={tEn('howToUse')}
                   subtitle={tEn('howToUseDesc')}
                   href="/guide"
-                  onClick={onDismissForLink}
-                />
-                <MonochromeRow
-                  icon={Download}
-                  title={tEn('downloadApps')}
-                  subtitle={tEn('downloadAppsDesc')}
-                  href="/download"
                   onClick={onDismissForLink}
                 />
                 <MonochromeRow
@@ -451,12 +537,18 @@ const SettingsModal = React.memo(function SettingsModal({
                   />
                 )}
               </div>
-            </div>
+            </CollapsibleCategory>
 
             {/* Group 5: About */}
-            <div className="flex flex-col gap-2">
-              <span className="text-xs text-white/45 px-1">{tEn('settingsAbout')}</span>
-              <div className="rounded-2xl bg-[#0B0B0D] border border-white/[0.08] divide-y divide-white/[0.07] overflow-hidden">
+            <CollapsibleCategory
+              icon={Info}
+              title={tEn('settingsAbout')}
+              subtitle="About bokra, terms, security & contact"
+              count={3}
+              isOpen={openCategory === 'about'}
+              onToggle={() => toggleCategory('about')}
+            >
+              <div className="divide-y divide-white/[0.07]">
                 <MonochromeRow
                   icon={Info}
                   title={tEn('aboutApp')}
@@ -478,47 +570,46 @@ const SettingsModal = React.memo(function SettingsModal({
                   href="/security"
                   onClick={onDismissForLink}
                 />
+                <div className="p-3 grid grid-cols-3 gap-2">
+                  <a
+                    href="https://www.instagram.com/bokraap"
+                    target="_blank"
+                    rel="noopener noreferrer"
+                    className="p-3 rounded-xl bg-black hover:bg-white/[0.06] border border-white/[0.08] flex flex-col items-center gap-1 transition-colors"
+                  >
+                    <ExternalLink size={14} strokeWidth={1.6} className="text-white/60" />
+                    <span className="text-[11px] font-medium text-white/75 text-center">
+                      {tEn('officialInstagram')}
+                    </span>
+                    <span className="text-[10px] font-mono text-white/35">@bokraap</span>
+                  </a>
+                  <a
+                    href="mailto:bokra.support@gmail.com"
+                    className="p-3 rounded-xl bg-black hover:bg-white/[0.06] border border-white/[0.08] flex flex-col items-center gap-1 transition-colors"
+                  >
+                    <Mail size={14} strokeWidth={1.6} className="text-white/60" />
+                    <span className="text-[11px] font-medium text-white/75 text-center">
+                      {tEn('supportEmail')}
+                    </span>
+                    <span className="text-[10px] font-mono text-white/35 truncate w-full text-center">
+                      bokra.support
+                    </span>
+                  </a>
+                  <a
+                    href="https://www.instagram.com/zein_4am"
+                    target="_blank"
+                    rel="noopener noreferrer"
+                    className="p-3 rounded-xl bg-black hover:bg-white/[0.06] border border-white/[0.08] flex flex-col items-center gap-1 transition-colors"
+                  >
+                    <User size={14} strokeWidth={1.6} className="text-white/60" />
+                    <span className="text-[11px] font-medium text-white/75 text-center">
+                      {tEn('creatorProfile')}
+                    </span>
+                    <span className="text-[10px] font-mono text-white/35">@zein_4am</span>
+                  </a>
+                </div>
               </div>
-
-              <div className="grid grid-cols-3 gap-2 mt-1">
-                <a
-                  href="https://www.instagram.com/bokra.101?cplk=MTdsaGE0M3pwejMxeQ%3D%3D&utm_source=qr"
-                  target="_blank"
-                  rel="noopener noreferrer"
-                  className="p-3 rounded-2xl bg-[#0B0B0D] hover:bg-white/[0.06] border border-white/[0.08] flex flex-col items-center gap-1 transition-colors"
-                >
-                  <ExternalLink size={15} strokeWidth={1.6} className="text-white/60" />
-                  <span className="text-[11px] font-medium text-white/75 text-center">
-                    {tEn('officialInstagram')}
-                  </span>
-                  <span className="text-[10px] font-mono text-white/35">@bokra.101</span>
-                </a>
-                <a
-                  href="mailto:bokra.support@gmail.com"
-                  className="p-3 rounded-2xl bg-[#0B0B0D] hover:bg-white/[0.06] border border-white/[0.08] flex flex-col items-center gap-1 transition-colors"
-                >
-                  <Mail size={15} strokeWidth={1.6} className="text-white/60" />
-                  <span className="text-[11px] font-medium text-white/75 text-center">
-                    {tEn('supportEmail')}
-                  </span>
-                  <span className="text-[10px] font-mono text-white/35 truncate w-full text-center">
-                    bokra.support
-                  </span>
-                </a>
-                <a
-                  href="https://www.instagram.com/jj3_xx?igsh=MWVkaGI5ZjNsb3Nreg%3D%3D&utm_source=qr"
-                  target="_blank"
-                  rel="noopener noreferrer"
-                  className="p-3 rounded-2xl bg-[#0B0B0D] hover:bg-white/[0.06] border border-white/[0.08] flex flex-col items-center gap-1 transition-colors"
-                >
-                  <User size={15} strokeWidth={1.6} className="text-white/60" />
-                  <span className="text-[11px] font-medium text-white/75 text-center">
-                    {tEn('creatorProfile')}
-                  </span>
-                  <span className="text-[10px] font-mono text-white/35">@jj3_xx</span>
-                </a>
-              </div>
-            </div>
+            </CollapsibleCategory>
           </div>
 
           {/* Creator Signature & 5-Tap Dominoes Easter Egg */}
@@ -533,7 +624,7 @@ const SettingsModal = React.memo(function SettingsModal({
             <span className="text-[11px] select-none text-center text-white/40">
               {tEn('creatorSignature')}{' '}
               <a
-                href="https://www.instagram.com/jj3_xx?igsh=MWVkaGI5ZjNsb3Nreg%3D%3D&utm_source=qr"
+                href="https://www.instagram.com/zein_4am"
                 target="_blank"
                 rel="noopener noreferrer"
                 className="text-white/75 hover:text-white underline decoration-dashed underline-offset-4 font-medium transition-colors"

@@ -14,6 +14,7 @@ import {
   Bell,
   CalendarCheck2,
   Check,
+  Download,
   Flame,
   Headphones,
   Laptop,
@@ -30,6 +31,7 @@ import {
   WifiOff,
 } from 'lucide-react';
 import { SignIn } from './AuthBridge';
+import InstallGuideModal from './InstallGuideModal';
 
 const EASE = [0.22, 1, 0.36, 1];
 
@@ -98,6 +100,7 @@ export default function BokraLandingPage() {
   const stageRef = useRef(null);
 
   const [signInOpen, setSignInOpen] = useState(false);
+  const [installGuideOpen, setInstallGuideOpen] = useState(false);
 
   // Interactive 3D Window State
   const [activeTab, setActiveTab] = useState('today'); // 'today' | 'flight' | 'focus' | 'analytics'
@@ -256,7 +259,15 @@ export default function BokraLandingPage() {
             </button>
           </nav>
 
-          <div className="flex items-center gap-2.5">
+          <div className="flex items-center gap-2">
+            <button
+              type="button"
+              onClick={() => setInstallGuideOpen(true)}
+              className="px-3.5 py-2 rounded-full bg-white/[0.06] hover:bg-white/[0.12] border border-white/10 text-white/85 hover:text-white text-xs font-medium inline-flex items-center gap-1.5 transition-colors active:scale-[0.98] cursor-pointer"
+            >
+              <Download size={13} strokeWidth={2} />
+              <span>How to install</span>
+            </button>
             <button
               type="button"
               onClick={() => setSignInOpen(true)}
@@ -340,8 +351,17 @@ export default function BokraLandingPage() {
 
           <button
             type="button"
+            onClick={() => setInstallGuideOpen(true)}
+            className="px-6 py-3.5 rounded-full bg-white/[0.07] hover:bg-white/[0.13] border border-white/15 text-sm font-semibold text-white inline-flex items-center gap-2 transition-colors active:scale-[0.98] cursor-pointer"
+          >
+            <Download size={15} strokeWidth={2} />
+            <span>How to install</span>
+          </button>
+
+          <button
+            type="button"
             onClick={() => scrollToId('studio-stage')}
-            className="px-6 py-3.5 rounded-full bg-white/[0.05] hover:bg-white/[0.10] border border-white/[0.11] text-sm font-medium text-white/80 hover:text-white transition-colors cursor-pointer"
+            className="px-5 py-3.5 rounded-full bg-transparent hover:bg-white/[0.06] text-sm font-medium text-white/65 hover:text-white transition-colors cursor-pointer"
           >
             Try live studio
           </button>
@@ -1151,6 +1171,12 @@ export default function BokraLandingPage() {
           <span>Web · macOS · Windows · iOS · Android</span>
         </div>
       </footer>
+
+      {/* Install Guide Modal (PWA Install Instructions for iOS, Android, macOS, Windows, Linux) */}
+      <InstallGuideModal
+        isOpen={installGuideOpen}
+        onClose={() => setInstallGuideOpen(false)}
+      />
 
       {/* Instant Sign-In Modal */}
       <AnimatePresence>

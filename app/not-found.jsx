@@ -24,10 +24,10 @@ export default function NotFound() {
             Return to Dashboard
           </Link>
           <Link
-            href="/download"
+            href="/guide"
             className="w-full h-11 flex items-center justify-center rounded-xl border border-white/[0.12] bg-[#19191b] text-white font-medium text-sm hover:bg-white/10 active:scale-[0.98] transition-[background-color,transform] duration-150 ease-[cubic-bezier(0.22,1,0.36,1)]"
           >
-            Download Apps
+            Read User Guide
           </Link>
         </div>
       </div>

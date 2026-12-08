@@ -43,9 +43,9 @@ export default function AboutPage() {
           <div className="grid grid-cols-1 sm:grid-cols-2 gap-4">
             <div className="p-6 rounded-2xl bg-[#141415] border border-white/[0.08]">
               <div className="text-xs font-mono text-white/45 mb-1">Official Instagram</div>
-              <div className="text-base font-medium text-white mb-2">@bokra.101</div>
+              <div className="text-base font-medium text-white mb-2">@bokraap</div>
               <a 
-                href="https://www.instagram.com/bokra.101?cplk=MTdsaGE0M3pwejMxeQ%3D%3D&utm_source=qr" 
+                href="https://www.instagram.com/bokraap" 
                 target="_blank" 
                 rel="noopener noreferrer"
                 className="inline-flex items-center gap-2 text-xs font-medium text-white/80 hover:text-white hover:underline"
@@ -73,12 +73,12 @@ export default function AboutPage() {
             </p>
             <div>
               <a 
-                href="https://www.instagram.com/jj3_xx?igsh=MWVkaGI5ZjNsb3Nreg%3D%3D&utm_source=qr" 
+                href="https://www.instagram.com/zein_4am" 
                 target="_blank" 
                 rel="noopener noreferrer"
                 className="inline-flex items-center gap-2 text-xs font-bold text-white/80 hover:text-white underline decoration-dashed underline-offset-4"
               >
-                Personal Instagram (@jj3_xx) <ExternalLink size={16} strokeWidth={1.5} />
+                Personal Instagram (@zein_4am) <ExternalLink size={16} strokeWidth={1.5} />
               </a>
             </div>
           </div>
@@ -88,7 +88,7 @@ export default function AboutPage() {
             <span>·</span>
             <Link href="/security" className="hover:text-white transition-colors">Security & Privacy</Link>
             <span>·</span>
-            <Link href="/download" className="hover:text-white transition-colors">Downloads</Link>
+            <Link href="/guide" className="hover:text-white transition-colors">User Guide</Link>
           </div>
         </div>
       </div>

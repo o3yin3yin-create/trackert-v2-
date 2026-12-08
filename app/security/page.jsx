@@ -81,7 +81,7 @@ export default function SecurityPage() {
             <span>·</span>
             <Link href="/terms" className="hover:text-white transition-colors">Terms of Use</Link>
             <span>·</span>
-            <Link href="/download" className="hover:text-white transition-colors">Downloads</Link>
+            <Link href="/guide" className="hover:text-white transition-colors">User Guide</Link>
           </div>
         </div>
       </div>
