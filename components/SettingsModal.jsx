@@ -31,6 +31,7 @@ import {
 } from 'lucide-react';
 import AvatarIcon from './AvatarIcon';
 import PushNotificationsCard from './PushNotificationsCard';
+import { isBirthdayCapsuleLocked } from './BirthdayCapsuleModal';
 
 const ACCORDION_EASE = [0.22, 1, 0.36, 1];
 
@@ -463,22 +464,24 @@ const SettingsModal = React.memo(function SettingsModal({
                   icon={Cake}
                   title="Birthday promise"
                   subtitle={
-                    birthdayCapsule?.promise
-                      ? birthdayDaysLeft === 0
-                        ? 'Unlocks today · open Birthday Pass'
-                        : typeof birthdayDaysLeft === 'number'
+                    isBirthdayCapsuleLocked(birthdayCapsule)
+                      ? typeof birthdayDaysLeft === 'number'
                         ? `Locked · opens in ${birthdayDaysLeft}d`
                         : 'Locked until your next birthday'
+                      : birthdayCapsule?.promise
+                      ? birthdayDaysLeft === 0
+                        ? 'Unlocks today · open Birthday Pass'
+                        : 'Unsealed · write a new promise for next year'
                       : 'Write a time-locked promise for next year'
                   }
-                  disabled={Boolean(birthdayCapsule?.promise && birthdayDaysLeft !== 0)}
+                  disabled={isBirthdayCapsuleLocked(birthdayCapsule)}
                   trailing={
-                    birthdayCapsule?.promise && birthdayDaysLeft !== 0 ? (
+                    isBirthdayCapsuleLocked(birthdayCapsule) ? (
                       <Lock size={14} strokeWidth={1.7} className="text-white/35" />
                     ) : undefined
                   }
                   onClick={() => {
-                    if (birthdayCapsule?.promise && birthdayDaysLeft !== 0) return;
+                    if (isBirthdayCapsuleLocked(birthdayCapsule)) return;
                     onPushNav('birthdayCapsule');
                   }}
                 />

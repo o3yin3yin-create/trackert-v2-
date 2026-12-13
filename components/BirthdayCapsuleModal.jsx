@@ -8,6 +8,19 @@ import { apiFetch } from '@/lib/api';
 const EASE = [0.22, 1, 0.36, 1];
 const BIRTHDAY_GOLD = '#E5C890';
 
+export function getTodayLocalIso() {
+  const now = new Date();
+  return `${now.getFullYear()}-${String(now.getMonth() + 1).padStart(2, '0')}-${String(now.getDate()).padStart(2, '0')}`;
+}
+
+export function isBirthdayCapsuleLocked(capsule) {
+  if (!capsule || typeof capsule !== 'object' || !capsule.promise) return false;
+  if (typeof capsule.targetDate === 'string' && /^\d{4}-\d{2}-\d{2}$/.test(capsule.targetDate)) {
+    return capsule.targetDate > getTodayLocalIso();
+  }
+  return false;
+}
+
 export function computeNextBirthdayInfo(birthdayStr) {
   if (!birthdayStr || typeof birthdayStr !== 'string' || !/^\d{4}-\d{2}-\d{2}$/.test(birthdayStr)) {
     return null;
@@ -66,7 +79,8 @@ export default function BirthdayCapsuleModal({
 
   if (!isOpen) return null;
 
-  const hasSealed = Boolean(capsule?.promise);
+  const hasSealed = isBirthdayCapsuleLocked(capsule);
+  const hasPastUnsealed = Boolean(capsule?.promise && !hasSealed);
 
   const writtenDateLabel = capsule?.writtenAt
     ? new Date(capsule.writtenAt).toLocaleDateString('en-US', {
@@ -281,58 +295,78 @@ export default function BirthdayCapsuleModal({
                   </button>
                 </motion.div>
               ) : (
-                <form
-                  onSubmit={handleSeal}
-                  className="p-5 rounded-3xl bg-[#0B0B0D] border border-white/10 flex flex-col gap-4"
-                >
-                  <div className="flex items-center justify-between">
-                    <label htmlFor="capsule-promise" className="text-sm font-semibold text-white">
-                      Write to your future self
-                    </label>
-                    <span className="text-[11px] font-mono tabular-nums text-white/40">
-                      {draft.length}/240
-                    </span>
-                  </div>
+                <div className="flex flex-col gap-4">
+                  {/* If a previous birthday promise already reached its unlock date, reveal it before writing the next year's promise */}
+                  {hasPastUnsealed && (
+                    <div className="p-4 rounded-3xl bg-[#0B0B0D] border border-[#E5C890]/30 flex flex-col gap-2">
+                      <div className="flex items-center justify-between text-[10px] font-mono text-[#E5C890]">
+                        <span className="inline-flex items-center gap-1.5">
+                          <Unlock size={11} />
+                          <span>UNSEALED PAST PROMISE</span>
+                        </span>
+                        {writtenDateLabel && (
+                          <span className="text-white/40">Written {writtenDateLabel}</span>
+                        )}
+                      </div>
+                      <p className="text-sm text-white/90 leading-relaxed">
+                        &ldquo;{capsule.promise}&rdquo;
+                      </p>
+                    </div>
+                  )}
 
-                  <textarea
-                    id="capsule-promise"
-                    rows={4}
-                    maxLength={240}
-                    value={draft}
-                    onChange={(e) => {
-                      setDraft(e.target.value);
-                      if (error) setError('');
-                    }}
-                    placeholder={
-                      info.nextAge
-                        ? `By Chapter ${info.nextAge}, I promise myself I will...`
-                        : 'By my next birthday, I promise myself I will...'
-                    }
-                    className="w-full p-3.5 rounded-2xl bg-black border border-white/15 focus:border-[#E5C890]/65 text-sm text-white placeholder:text-white/30 outline-none resize-none leading-relaxed transition-colors"
-                  />
-
-                  <p className="text-[11px] text-white/45 leading-relaxed">
-                    Once sealed, this promise is permanently locked — you won&apos;t be able to view or edit it until {info.formattedDate}.
-                  </p>
-
-                  {error && <p className="text-xs text-red-400">{error}</p>}
-
-                  <button
-                    type="submit"
-                    disabled={saving || !draft.trim()}
-                    className="w-full py-3.5 rounded-2xl text-black text-sm font-bold inline-flex items-center justify-center gap-2 transition-opacity hover:opacity-95 disabled:opacity-40 cursor-pointer"
-                    style={{ backgroundColor: BIRTHDAY_GOLD }}
+                  <form
+                    onSubmit={handleSeal}
+                    className="p-5 rounded-3xl bg-[#0B0B0D] border border-white/10 flex flex-col gap-4"
                   >
-                    {saving ? (
-                      <span>Sealing…</span>
-                    ) : (
-                      <>
-                        <Lock size={14} strokeWidth={2.2} />
-                        <span>Seal until {info.formattedDate}</span>
-                      </>
-                    )}
-                  </button>
-                </form>
+                    <div className="flex items-center justify-between">
+                      <label htmlFor="capsule-promise" className="text-sm font-semibold text-white">
+                        {hasPastUnsealed ? 'Write a new promise for next year' : 'Write to your future self'}
+                      </label>
+                      <span className="text-[11px] font-mono tabular-nums text-white/40">
+                        {draft.length}/240
+                      </span>
+                    </div>
+
+                    <textarea
+                      id="capsule-promise"
+                      rows={4}
+                      maxLength={240}
+                      value={draft}
+                      onChange={(e) => {
+                        setDraft(e.target.value);
+                        if (error) setError('');
+                      }}
+                      placeholder={
+                        info.nextAge
+                          ? `By Chapter ${info.nextAge}, I promise myself I will...`
+                          : 'By my next birthday, I promise myself I will...'
+                      }
+                      className="w-full p-3.5 rounded-2xl bg-black border border-white/15 focus:border-[#E5C890]/65 text-sm text-white placeholder:text-white/30 outline-none resize-none leading-relaxed transition-colors"
+                    />
+
+                    <p className="text-[11px] text-white/45 leading-relaxed">
+                      Once sealed, this promise is permanently locked — you won&apos;t be able to view or edit it until {info.formattedDate}.
+                    </p>
+
+                    {error && <p className="text-xs text-red-400">{error}</p>}
+
+                    <button
+                      type="submit"
+                      disabled={saving || !draft.trim()}
+                      className="w-full py-3.5 rounded-2xl text-black text-sm font-bold inline-flex items-center justify-center gap-2 transition-opacity hover:opacity-95 disabled:opacity-40 cursor-pointer"
+                      style={{ backgroundColor: BIRTHDAY_GOLD }}
+                    >
+                      {saving ? (
+                        <span>Sealing…</span>
+                      ) : (
+                        <>
+                          <Lock size={14} strokeWidth={2.2} />
+                          <span>Seal until {info.formattedDate}</span>
+                        </>
+                      )}
+                    </button>
+                  </form>
+                </div>
               )}
             </div>
           )}

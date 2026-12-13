@@ -2,15 +2,22 @@ import { NextResponse } from 'next/server';
 import { getCorsHeaders, handleCorsOptions } from './lib/cors';
 
 export function proxy(req) {
+  const pathname = req.nextUrl.pathname;
+  const isStrictExternalApi =
+    pathname === '/api/export' ||
+    pathname === '/api/tasks' ||
+    pathname.startsWith('/api/tasks/');
+
   // 1. Handle preflight OPTIONS requests for /api routes with strict whitelist CORS
-  if (req.method === 'OPTIONS' && req.nextUrl.pathname.startsWith('/api')) {
+  //    (Skip /api/export and /api/tasks/* so their route handlers enforce strict site-domain-only CORS)
+  if (req.method === 'OPTIONS' && pathname.startsWith('/api') && !isStrictExternalApi) {
     return handleCorsOptions(req);
   }
 
   const response = NextResponse.next();
 
-  // 2. Attach strict CORS headers on API routes
-  if (req.nextUrl.pathname.startsWith('/api')) {
+  // 2. Attach strict CORS headers on API routes (except strict external API routes that set their own)
+  if (pathname.startsWith('/api') && !isStrictExternalApi) {
     const cors = getCorsHeaders(req);
     for (const [key, val] of Object.entries(cors)) {
       if (val) response.headers.set(key, val);
