@@ -611,7 +611,7 @@ const getPreviewData = () => {
   const habits = [
     { 
       id: 'p1', 
-      name: 'Morning Workout & Cardio', 
+      name: 'Workout', 
       type: 'single', 
       subItems: [],
       category: 'workout',
@@ -619,11 +619,11 @@ const getPreviewData = () => {
       scheduleDays: [0, 1, 2, 3, 4, 5, 6],
       time: '07:30 AM',
       duration: '50m',
-      location: 'Fitness Club'
+      location: 'Gym'
     },
     { 
       id: 'p2', 
-      name: 'Daily Prayers', 
+      name: 'Prayers', 
       type: 'multi', 
       subItems: ['Fajr', 'Dhuhr', 'Asr', 'Maghrib', 'Isha'],
       category: 'habit',
@@ -631,7 +631,7 @@ const getPreviewData = () => {
     },
     { 
       id: 'p3', 
-      name: 'CS301: Operating Systems & Architecture', 
+      name: 'OS Lecture', 
       type: 'single', 
       subItems: [],
       category: 'lecture',
@@ -639,54 +639,30 @@ const getPreviewData = () => {
       scheduleDays: [currentDayOfWeek, (currentDayOfWeek + 2) % 7, (currentDayOfWeek + 4) % 7],
       time: '09:30 AM',
       duration: '1h 30m',
-      location: 'Auditorium 3'
+      location: 'Hall 3'
     },
     { 
       id: 'p4', 
-      name: 'CS304: Database Systems & SQL Lab', 
-      type: 'single', 
-      subItems: [],
-      category: 'lecture',
-      frequency: 'weekly',
-      scheduleDays: [currentDayOfWeek, (currentDayOfWeek + 3) % 7],
-      time: '11:15 AM',
-      duration: '2h 00m',
-      location: 'Lab 4 - Tech Wing'
-    },
-    { 
-      id: 'p5', 
-      name: 'Deep Work: Algorithms & Problem Solving', 
+      name: 'Deep Work', 
       type: 'single', 
       subItems: [],
       category: 'study',
       frequency: 'daily',
       time: '02:00 PM',
-      duration: '2h 00m',
-      location: 'Study Hub / Library'
+      duration: '2h',
+      location: 'Library'
     },
     { 
-      id: 'p6', 
-      name: 'Clean Eating & Hydration (3L Water)', 
+      id: 'p5', 
+      name: 'Hydration', 
       type: 'single', 
       subItems: [],
       category: 'habit',
       frequency: 'daily'
     },
     { 
-      id: 'p7', 
-      name: 'Product Engineering Standup', 
-      type: 'single', 
-      subItems: [],
-      category: 'meeting',
-      frequency: 'weekly',
-      scheduleDays: [currentDayOfWeek, (currentDayOfWeek + 2) % 7],
-      time: '05:00 PM',
-      duration: '45m',
-      location: 'Google Meet'
-    },
-    { 
-      id: 'p8', 
-      name: 'Read 20 Pages (Architecture & Tech)', 
+      id: 'p6', 
+      name: 'Reading', 
       type: 'single', 
       subItems: [],
       category: 'habit',
@@ -715,9 +691,7 @@ const getPreviewData = () => {
       dailyData[`${ds}-p3`] = true;
       dailyData[`${ds}-p4`] = true;
       dailyData[`${ds}-p5`] = true;
-      dailyData[`${ds}-p6`] = true;
-      dailyData[`${ds}-p7`] = true;
-      dailyData[`${ds}-p8`] = false;
+      dailyData[`${ds}-p6`] = false;
     } else {
       if (i <= 24) dailyData[`${ds}-p1`] = true;
       else if (i % 2 === 0) dailyData[`${ds}-p1`] = true;
@@ -733,39 +707,31 @@ const getPreviewData = () => {
       if (i <= 18) dailyData[`${ds}-p3`] = true;
       else if (i % 3 !== 0) dailyData[`${ds}-p3`] = true;
 
-      if (i <= 16) dailyData[`${ds}-p4`] = true;
-      else if (i % 2 === 0) dailyData[`${ds}-p4`] = true;
+      if (i <= 28) dailyData[`${ds}-p4`] = true;
+      else if (i % 3 !== 0) dailyData[`${ds}-p4`] = true;
 
-      if (i <= 28) dailyData[`${ds}-p5`] = true;
-      else if (i % 3 !== 0) dailyData[`${ds}-p5`] = true;
+      if (i <= 14) dailyData[`${ds}-p5`] = true;
+      else if (i % 2 === 0) dailyData[`${ds}-p5`] = true;
 
-      if (i <= 14) dailyData[`${ds}-p6`] = true;
-      else if (i % 2 === 0) dailyData[`${ds}-p6`] = true;
-
-      if (i <= 20) dailyData[`${ds}-p7`] = true;
-      else if (i % 2 === 0) dailyData[`${ds}-p7`] = true;
-
-      if (i <= 19) dailyData[`${ds}-p8`] = true;
-      else if (i % 3 === 0) dailyData[`${ds}-p8`] = true;
+      if (i <= 19) dailyData[`${ds}-p6`] = true;
+      else if (i % 3 === 0) dailyData[`${ds}-p6`] = true;
     }
   }
 
   const tasks = [
-    { id: 't1', text: 'Review Algorithms lecture notes & practice dynamic programming', completed: true },
-    { id: 't2', text: 'Submit Operating Systems Assignment 2 before 11:59 PM', completed: true },
+    { id: 't1', text: 'Algorithms notes', completed: true },
+    { id: 't2', text: 'OS assignment', completed: true },
     {
       id: 't-demo-checklist',
-      text: 'Clinical Pharmacology Module 4',
+      text: 'Exam prep',
       completed: false,
       subtasks: [
-        { id: 'st1', text: 'Mechanism of Action notes', completed: true, updatedAt: 1000 },
-        { id: 'st2', text: 'Adverse effects flashcards', completed: true, updatedAt: 1000 },
-        { id: 'st3', text: 'Practice 20 question bank MCQs', completed: false, updatedAt: 1000 },
+        { id: 'st1', text: 'Lecture notes', completed: true, updatedAt: 1000 },
+        { id: 'st2', text: 'Flashcards', completed: true, updatedAt: 1000 },
+        { id: 'st3', text: 'Practice quiz', completed: false, updatedAt: 1000 },
       ]
     },
-    { id: 't4', text: 'Complete 2 synchronized Pomodoro blocks with Mohamed', completed: true },
-    { id: 't5', text: 'Grocery run: fresh fruits, oats, and Greek yogurt', completed: false },
-    { id: 't6', text: 'Clean workspace desk & plan tomorrow morning schedule', completed: false },
+    { id: 't4', text: 'Groceries', completed: false },
   ];
 
   const nowSec = Math.floor(Date.now() / 1000);
@@ -815,7 +781,7 @@ const getPreviewData = () => {
           type: 'pomodoro',
           initialTime: 1500,
           remainingSec: 760,
-          taskName: 'Operating Systems & Networks',
+          taskName: 'OS Study',
           step: 2,
           totalCycles: 4
         },
@@ -874,7 +840,7 @@ const getPreviewData = () => {
         label: 'IN LECTURE',
         big: 'CS305',
         bigSize: 44,
-        sub: 'Algorithms & Complexity · Ends in 28 min',
+        sub: 'Algorithms · 28m left',
         pct: 0,
         hasBar: false,
         barL: '',
@@ -898,11 +864,11 @@ const getPreviewData = () => {
       presence: {
         kind: 'habit',
         tag: 'Habit',
-        line: 'Just finished Morning Workout',
+        line: 'Just finished Workout',
         right: 'Done',
         status: 'Finished a habit',
         label: 'JUST FINISHED',
-        big: 'Morning Workout',
+        big: 'Workout',
         bigSize: 40,
         sub: 'Streak: 24 days',
         pct: 100,
@@ -948,7 +914,7 @@ const getPreviewData = () => {
           type: 'pomodoro',
           initialTime: 1800,
           remainingSec: 1100,
-          taskName: 'Mobile UI Architecture',
+          taskName: 'UI Design',
           step: 1,
           totalCycles: 4
         },
@@ -966,11 +932,11 @@ const getPreviewData = () => {
       presence: {
         kind: 'habit',
         tag: 'Habit',
-        line: 'Just finished Reading 30m',
+        line: 'Just finished Reading',
         right: 'Done',
         status: 'Finished a habit',
         label: 'JUST FINISHED',
-        big: 'Reading 30m',
+        big: 'Reading',
         bigSize: 40,
         sub: 'Streak: 16 days',
         pct: 100,
@@ -1016,7 +982,7 @@ const getPreviewData = () => {
           type: 'pomodoro',
           initialTime: 1500,
           remainingSec: 495,
-          taskName: 'Calculus III Problem Set',
+          taskName: 'Calculus',
           step: 3,
           totalCycles: 4
         },
@@ -1047,9 +1013,9 @@ const getPreviewData = () => {
     focusTime[ds] = (140 + (i % 5) * 30) * 60;
 
     pomodoroTasksData[ds] = [
-      { name: 'Algorithms & Problem Solving', color: '#FF9F0A', timeSpent: (40 + (i % 3) * 15) * 60 },
-      { name: 'Operating Systems Assignment', color: '#0A84FF', timeSpent: (35 + (i % 4) * 10) * 60 },
-      { name: 'UI Architecture Design', color: '#30D158', timeSpent: (25 + (i % 2) * 15) * 60 }
+      { name: 'Algorithms', color: '#FF9F0A', timeSpent: (40 + (i % 3) * 15) * 60 },
+      { name: 'OS Lab', color: '#0A84FF', timeSpent: (35 + (i % 4) * 10) * 60 },
+      { name: 'UI Design', color: '#30D158', timeSpent: (25 + (i % 2) * 15) * 60 }
     ];
   }
 
@@ -1247,7 +1213,7 @@ function AppContent({ isPreview = false }) {
   });
 
   const [mission, setMission] = useState(() => {
-    if (isPreview) return 'Build high-performance systems, maintain discipline, and achieve peak focus';
+    if (isPreview) return 'Stay consistent.';
     if (typeof window !== 'undefined') {
       return localStorage.getItem('daybase_mission_v4') || "";
     }
@@ -2183,7 +2149,7 @@ function AppContent({ isPreview = false }) {
     if (isPreview) {
       if (typeof window !== 'undefined') {
         try {
-          const previewStored = JSON.parse(localStorage.getItem('preview_tasks_v1') || 'null');
+          const previewStored = JSON.parse(localStorage.getItem('preview_tasks_v2') || 'null');
           if (Array.isArray(previewStored)) {
             return previewStored.filter(t => t && typeof t.text === 'string' && t.text.trim() !== '' && !t.name?.includes('✈'));
           }
@@ -2355,17 +2321,21 @@ function AppContent({ isPreview = false }) {
   }, [lang]);
 
   useEffect(() => {
+    let lastRealDate = getFormatDateStr(new Date());
     const checkEveningWindow = () => {
       const now = new Date();
       setIsEveningWrapWindow(now.getHours() >= 20);
-      if (now.getDate() !== baseDate.getDate()) {
-        setBaseDate(now);
+      const currentRealDate = getFormatDateStr(now);
+      if (currentRealDate !== lastRealDate) {
+        const prevRealDate = lastRealDate;
+        lastRealDate = currentRealDate;
+        setBaseDate(prev => (getFormatDateStr(prev) === prevRealDate ? now : prev));
       }
     };
     checkEveningWindow();
     const interval = setInterval(checkEveningWindow, 30000);
     return () => clearInterval(interval);
-  }, [baseDate]);
+  }, []);
 
   const dayName = baseDate.toLocaleString('en-US', { weekday: 'long' });
   const dayNum = String(baseDate.getDate()).padStart(2, '0'); 
@@ -4456,7 +4426,7 @@ function AppContent({ isPreview = false }) {
   useEffect(() => { 
     if (isMounted) {
       if (isPreview) {
-        localStorage.setItem('preview_tasks_v1', JSON.stringify(dailyTasks));
+        localStorage.setItem('preview_tasks_v2', JSON.stringify(dailyTasks));
       } else {
         localStorage.setItem('daybase_daily_tasks_v4', JSON.stringify(dailyTasks));
       }
@@ -5081,7 +5051,7 @@ function AppContent({ isPreview = false }) {
         });
         if (changed) {
           if (typeof window !== 'undefined') {
-            const storageKey = isPreview ? 'preview_tasks_v1' : 'daybase_daily_tasks_v4';
+            const storageKey = isPreview ? 'preview_tasks_v2' : 'daybase_daily_tasks_v4';
             localStorage.setItem(storageKey, JSON.stringify(updated));
           }
           setPomodoroTasksData(p => {
