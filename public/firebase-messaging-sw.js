@@ -34,21 +34,76 @@ try {
   // Fallback to native push event listener below
 }
 
-const CACHE_NAME = 'bokra-cache-v12';
+const CACHE_NAME = 'bokra-cache-v13';
+const SHELL_KEY = '/';
+const IS_DEV = ['localhost', '127.0.0.1'].includes(self.location.hostname);
+const NAV_TIMEOUT_MS = 3000;
 const PRECACHE_ASSETS = [
   '/',
   '/manifest.json',
   '/favicon.ico',
   '/icon-192.png',
   '/icon-512.png',
+  '/apple-touch-icon.png',
   '/logo.png',
   '/logo-transparent.png',
 ];
 
+// Pull every /_next/static asset referenced by the HTML shell into cache so a cold offline launch can boot.
+async function cacheShellAssets(html) {
+  if (!html) return;
+  const urls = new Set();
+  const re = /\/_next\/static\/[^"'\s)\\]+/g;
+  let m;
+  while ((m = re.exec(html))) urls.add(m[0]);
+  await cacheUrls([...urls]);
+}
+
+async function cacheUrls(urls) {
+  if (!urls || !urls.length) return;
+  const cache = await caches.open(CACHE_NAME);
+  await Promise.all(urls.map(async (u) => {
+    try {
+      const url = new URL(u, self.location.origin);
+      if (url.origin !== self.location.origin) return;
+      if (!url.pathname.startsWith('/_next/static/') && !url.pathname.startsWith('/fonts/') && !url.pathname.startsWith('/avatars/')) return;
+      if (await cache.match(url.href)) return;
+      const res = await fetch(url.href, { credentials: 'same-origin' });
+      if (res && res.status === 200) await cache.put(url.href, res);
+    } catch (_) {}
+  }));
+}
+
+// Precache every build chunk (incl. lazy modals) listed at build time, and prune chunks from older deploys.
+let lastBuildSync = 0;
+async function syncBuildAssets(force) {
+  if (!force && Date.now() - lastBuildSync < 10 * 60 * 1000) return;
+  lastBuildSync = Date.now();
+  try {
+    const res = await fetch('/offline-assets.json', { cache: 'no-store' });
+    if (!res.ok) return;
+    const { assets } = await res.json();
+    if (!Array.isArray(assets) || !assets.length) return;
+    await cacheUrls(assets);
+    const keep = new Set(assets.map((a) => new URL(a, self.location.origin).href));
+    const cache = await caches.open(CACHE_NAME);
+    for (const req of await cache.keys()) {
+      const u = new URL(req.url);
+      if (u.pathname.startsWith('/_next/static/') && /\.(js|css|woff2?)$/.test(u.pathname) && !keep.has(u.href)) {
+        await cache.delete(req);
+      }
+    }
+  } catch (_) {}
+}
+
 self.addEventListener('install', (event) => {
-  event.waitUntil(
-    caches.open(CACHE_NAME).then((cache) => cache.addAll(PRECACHE_ASSETS).catch(() => {}))
-  );
+  event.waitUntil((async () => {
+    const cache = await caches.open(CACHE_NAME);
+    await cache.addAll(PRECACHE_ASSETS).catch(() => {});
+    const shell = await cache.match(SHELL_KEY);
+    if (shell) await cacheShellAssets(await shell.clone().text()).catch(() => {});
+    await syncBuildAssets(true);
+  })());
   self.skipWaiting();
 });
 
@@ -61,7 +116,9 @@ self.addEventListener('activate', (event) => {
 });
 
 self.addEventListener('message', (event) => {
-  if (event.data && event.data.type === 'SKIP_WAITING') self.skipWaiting();
+  const data = event.data || {};
+  if (data.type === 'SKIP_WAITING') self.skipWaiting();
+  if (data.type === 'CACHE_URLS' && Array.isArray(data.urls)) event.waitUntil(cacheUrls(data.urls.slice(0, 400)));
 });
 
 self.addEventListener('fetch', (event) => {
@@ -69,14 +126,15 @@ self.addEventListener('fetch', (event) => {
   if (request.method !== 'GET') return;
   const url = new URL(request.url);
   if (!url.protocol.startsWith('http')) return;
+  // Only handle same-origin; let third-party (Google, Spotify, maps) go straight to network.
+  if (url.origin !== self.location.origin) return;
   if (
-    url.hostname.includes('clerk') ||
-    url.hostname.includes('firebaseio.com') ||
-    url.hostname.includes('googleapis.com') ||
     url.pathname.startsWith('/api/') ||
     url.pathname.startsWith('/__clerk') ||
     url.pathname.startsWith('/sign-in') ||
-    url.pathname.startsWith('/sign-up')
+    url.pathname.startsWith('/sign-up') ||
+    url.searchParams.has('_rsc') ||
+    request.headers.get('RSC') === '1'
   ) {
     return;
   }
@@ -160,14 +218,19 @@ self.addEventListener('fetch', (event) => {
     return;
   }
 
+  // Content-hashed build assets: cache-first in production (instant + offline), network-first in dev.
   if (url.pathname.startsWith('/_next/static/')) {
     event.respondWith(
       (async () => {
+        if (!IS_DEV) {
+          const hit = await caches.match(request);
+          if (hit) return hit;
+        }
         try {
           const networkResponse = await fetch(request);
           if (networkResponse && networkResponse.status === 200) {
             const cc = networkResponse.headers.get('cache-control') || '';
-            if (cc.includes('immutable')) {
+            if (!IS_DEV || cc.includes('immutable')) {
               const clone = networkResponse.clone();
               caches.open(CACHE_NAME).then((cache) => cache.put(request, clone));
             }
@@ -185,16 +248,56 @@ self.addEventListener('fetch', (event) => {
     return;
   }
 
+  // App navigations: race network vs 3s timeout, fall back to cached shell (handles offline, flaky wifi, Render cold start).
+  if (request.mode === 'navigate') {
+    event.respondWith(
+      (async () => {
+        const cache = await caches.open(CACHE_NAME);
+        const cachedShell = (await cache.match(request, { ignoreSearch: true })) || (await cache.match(SHELL_KEY));
+        const network = fetch(request).then((res) => {
+          if (res && res.status === 200 && url.pathname === '/') {
+            cache.put(SHELL_KEY, res.clone());
+            res.clone().text().then(cacheShellAssets).catch(() => {});
+            syncBuildAssets(false);
+          } else if (res && res.status === 200) {
+            cache.put(url.pathname, res.clone());
+          }
+          return res;
+        });
+        if (!cachedShell) {
+          try { return await network; } catch (_) {
+            return new Response('<!doctype html><meta name="viewport" content="width=device-width"><body style="background:#000;color:#fff;font-family:system-ui;display:grid;place-items:center;height:100vh;margin:0"><p>You are offline. Connect once to install bokra for offline use.</p></body>', { status: 503, headers: { 'Content-Type': 'text/html' } });
+          }
+        }
+        event.waitUntil(network.catch(() => {}));
+        const timeout = new Promise((resolve) => setTimeout(() => resolve(null), NAV_TIMEOUT_MS));
+        try {
+          const res = await Promise.race([network, timeout]);
+          if (res && res.status === 200) return res;
+        } catch (_) {}
+        return cachedShell;
+      })()
+    );
+    return;
+  }
+
+  // Other same-origin assets (icons, fonts, avatars, json): stale-while-revalidate.
   event.respondWith(
-    fetch(request)
-      .then((networkResponse) => {
-        if (networkResponse && networkResponse.status === 200) {
-          const clone = networkResponse.clone();
+    (async () => {
+      const cached = await caches.match(request);
+      const network = fetch(request).then((res) => {
+        if (res && res.status === 200) {
+          const clone = res.clone();
           caches.open(CACHE_NAME).then((cache) => cache.put(request, clone));
         }
-        return networkResponse;
-      })
-      .catch(async () => (await caches.match(request)) || (await caches.match('/')) || new Response('', { status: 408 }))
+        return res;
+      });
+      if (cached) {
+        event.waitUntil(network.catch(() => {}));
+        return cached;
+      }
+      try { return await network; } catch (_) { return new Response('', { status: 408 }); }
+    })()
   );
 });
 

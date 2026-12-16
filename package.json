@@ -4,7 +4,7 @@
   "private": true,
   "scripts": {
     "dev": "next dev",
-    "build": "prisma generate && next build",
+    "build": "prisma generate && next build && node scripts/offline-manifest.mjs",
     "build:export": "node scripts/build-export.js",
     "tauri": "tauri",
     "tauri:dev": "source $HOME/.cargo/env && tauri dev",

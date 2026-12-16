@@ -75,3 +75,6 @@ lh*.json
 lighthouse*.json
 *-report.json
 scripts/run-*.mjs
+
+# generated at build time for SW offline precache
+public/offline-assets.json

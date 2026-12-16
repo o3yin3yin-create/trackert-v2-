@@ -39,9 +39,13 @@ export function AuthProvider({ children }) {
     }
 
     // Background session verification with server
-    fetch('/api/auth/me')
-      .then(r => r.json())
+    // Offline or flaky network must never sign the user out or block the UI: bounded timeout, and only
+    // a real 200 response saying authenticated:false clears the cached session.
+    const signal = typeof AbortSignal !== 'undefined' && AbortSignal.timeout ? AbortSignal.timeout(6000) : undefined;
+    fetch('/api/auth/me', { signal })
+      .then(r => (r.ok ? r.json() : null))
       .then(data => {
+        if (!data) return;
         if (data.authenticated && data.user) {
           setUser(data.user);
           try {
@@ -50,7 +54,7 @@ export function AuthProvider({ children }) {
               localStorage.setItem('daybase_avatar_v1', data.user.avatar);
             }
           } catch (_) {}
-        } else if (localUser) {
+        } else if (localUser && data.authenticated === false) {
           // Server says unauthenticated
           setUser(null);
           setToken(null);
@@ -198,7 +202,7 @@ export function AuthProvider({ children }) {
         }
         if ('caches' in window) {
           try {
-            caches.keys().then(keys => keys.forEach(k => caches.delete(k)));
+            caches.keys().then(keys => keys.filter(k => !k.startsWith('bokra-cache-') && k !== 'bokra-ambient-v1').forEach(k => caches.delete(k)));
           } catch (_) {}
         }
       }

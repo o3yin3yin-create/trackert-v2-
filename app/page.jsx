@@ -3050,8 +3050,9 @@ function AppContent({ isPreview = false }) {
       }
       if (typeof window !== 'undefined' && 'caches' in window) {
         try {
+          // Keep the offline app shell & ambient audio (no user data) so the app still opens offline after sign-out/account switch.
           const cacheKeys = await caches.keys();
-          await Promise.all(cacheKeys.map(k => caches.delete(k)));
+          await Promise.all(cacheKeys.filter(k => !k.startsWith('bokra-cache-') && k !== 'bokra-ambient-v1').map(k => caches.delete(k)));
         } catch (_) {}
       }
     } catch (_) {}
